@@ -31,13 +31,13 @@ html { -webkit-text-size-adjust: 100%; }
 button, summary, label, canvas, .split, header { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, select { touch-action: pan-x pan-y; -webkit-user-select: text; user-select: text; }
 
-.ctxm { position: fixed; z-index: 90; display: flex; gap: 2px; padding: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
-.ctxm button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--fg); font: 500 14px var(--ui); white-space: nowrap; }
+.ctxm { position: fixed; z-index: 90; display: flex; gap: 2px; padding: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+.ctxm button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 5px; background: transparent; color: var(--fg); font: 500 14px var(--ui); white-space: nowrap; }
 .ctxm button:active:not(:disabled) { background: var(--line); }
 .ctxm button:disabled { opacity: .35; }
 .modal.wide { width: min(600px, 100%); }
 .set-body { display: flex; flex-direction: column; gap: 14px; }
-.set-grp { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px 6px; background: var(--panel2); }
+.set-grp { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 5px; padding: 4px 12px 6px; background: var(--panel2); }
 .set-grp h4 { margin: 10px 0 4px; font-size: 12px; letter-spacing: .06em; color: var(--mute); }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; padding: 6px 0; border-top: 1px solid var(--line); }
 .set-grp h4 + .set-row { border-top: 0; }
@@ -52,21 +52,21 @@ input, textarea, select { touch-action: pan-x pan-y; -webkit-user-select: text; 
 .set-sw { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .sw { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; padding: 0; min-height: 0; }
 .sw.on { border-color: var(--fg); }
-.sw-c { width: 34px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: transparent; }
+.sw-c { width: 34px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: transparent; }
 .help { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.6; }
-.help-sec { border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
+.help-sec { border: 1px solid var(--line); border-radius: 5px; background: var(--panel2); }
 .help-sec > summary { padding: 11px 14px; font-weight: 700; cursor: pointer; list-style: none; }
 .help-body { padding: 0 14px 12px; }
 .help-body ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .help-body dl.keys { margin: 0; }
 @media (max-width: 560px) { .set-row { flex-wrap: wrap; } .set-rng input { width: 120px; } }
 .ease-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; }
-.ease-it { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); color: var(--fg); font-size: 11px; min-height: 0; }
+.ease-it { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel2); color: var(--fg); font-size: 11px; min-height: 0; }
 .ease-it.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .ease-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ease-row select, .ease-row input { flex: 1; min-width: 0; }
 .ease-row button { padding: 2px 4px; line-height: 0; }
-.mot-prev { align-self: center; border-radius: 6px; }
+.mot-prev { align-self: center; border-radius: 3px; }
 .bez-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .bez-nums label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--mute); }
 .bez-nums input { width: 100%; min-width: 0; }
@@ -108,14 +108,14 @@ body {
   overflow: hidden;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; line-height: 1.3; }
+button { cursor: pointer; background: var(--panel2); border: 1px solid var(--line); border-radius: 3px; padding: 5px 11px; line-height: 1.3; }
 button:hover:not(:disabled) { border-color: var(--mute); }
 button:disabled { opacity: .4; cursor: default; }
 button.prim { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
 button.prim:hover:not(:disabled) { filter: brightness(1.06); border-color: transparent; }
 button.danger { color: var(--danger); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-input[type=text], input[type=number], select, textarea { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; min-width: 0; width: 100%; }
+input[type=text], input[type=number], select, textarea { background: var(--panel2); border: 1px solid var(--line); border-radius: 3px; padding: 4px 7px; min-width: 0; width: 100%; }
 input[type=number], .mono { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
 select { width: auto; }
 input[type=range] { accent-color: var(--accent); }
@@ -134,7 +134,7 @@ input[type=range] { accent-color: var(--accent); }
 .split-h { grid-area: hs; cursor: row-resize; } .split-h::after { top: 3px; bottom: 3px; left: 0; right: 0; }
 .split-s { display: none; }
 .opts { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-.opts label.chk { position: relative; padding: 4px 11px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel2); cursor: pointer; user-select: none; }
+.opts label.chk { position: relative; padding: 4px 11px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel2); cursor: pointer; user-select: none; }
 .opts label.chk input { position: absolute; opacity: 0; pointer-events: none; }
 .opts label.chk:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .opts label.chk:has(input:checked) { color: var(--fg); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--panel2)); }
@@ -144,9 +144,9 @@ input[type=range] { accent-color: var(--accent); }
 /* ---- 顶栏：分组 + 图标按钮 ---- */
 .menu{flex:1;min-width:0;gap:10px;flex-wrap:nowrap}
 .menu .sep{display:none}
-.tbg{display:flex;align-items:center;gap:1px;padding:2px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--panel2) 70%,transparent)}
+.tbg{display:flex;align-items:center;gap:1px;padding:2px;border:1px solid var(--line);border-radius: 5px;background:color-mix(in srgb,var(--panel2) 70%,transparent)}
 .tbg.r{margin-left:auto}
-.tbg button{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;border-radius:7px;padding:6px 10px;font-size:13px;font-weight:500;color:var(--text,inherit);transition:background .12s,color .12s}
+.tbg button{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;border-radius: 4px;padding:6px 10px;font-size:13px;font-weight:500;color:var(--text,inherit);transition:background .12s,color .12s}
 .tbg button:hover:not(:disabled){background:color-mix(in srgb,var(--mute) 20%,transparent);border-color:transparent}
 .tbg button:active:not(:disabled){transform:translateY(.5px)}
 .tbg button svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
@@ -155,7 +155,7 @@ input[type=range] { accent-color: var(--accent); }
 .tbg button.prim svg{opacity:1}
 .tbg button.prim:hover:not(:disabled){background:var(--accent);filter:brightness(1.07)}
 .tbg button.cmdk{gap:8px;min-width:150px;color:var(--mute);justify-content:flex-start}
-.tbg button.cmdk kbd{margin-left:auto;font:500 10.5px var(--mono);padding:1px 6px;border:1px solid var(--line);border-radius:5px;color:var(--mute);background:var(--panel)}
+.tbg button.cmdk kbd{margin-left:auto;font:500 10.5px var(--mono);padding:1px 6px;border:1px solid var(--line);border-radius: 3px;color:var(--mute);background:var(--panel)}
 @media (max-width:1280px){.tbg button.cmdk{min-width:0}.tbg button.cmdk span,.tbg button.cmdk kbd{display:none}.tbg button.cmdk{padding:6px 8px}}
 @media (max-width:1100px){.tbg button .tx{display:none}.tbg button{padding:6px 8px}}
 .brand { display: flex; align-items: center; gap: 9px; font-family: var(--display); font-weight: 600; font-size: 16px; letter-spacing: .02em; white-space: nowrap; }
@@ -223,7 +223,7 @@ button.ib.sm { padding: 2px 0; height: 26px; }
 .tl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px var(--gr) 6px var(--gl); }
 .tl-bar label { display: inline-flex; align-items: center; gap: 5px; color: var(--mute); font-size: 12px; }
 .tl-bar .sp { flex: 1; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; flex: none; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; flex: none; }
 .seg button { border: 0; border-radius: 0; background: transparent; padding: 4px 10px; display: inline-flex; align-items: center; gap: 6px; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
@@ -235,13 +235,13 @@ button.ib.sm { padding: 2px 0; height: 26px; }
 .zoom button { width: 28px; padding: 3px 0; }
 
 .overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(5, 8, 14, .55); padding: 16px; }
-.modal { width: min(460px, 100%); max-height: 88vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, .4); display: flex; flex-direction: column; gap: 14px; }
+.modal { width: min(460px, 100%); max-height: 88vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, .4); display: flex; flex-direction: column; gap: 14px; }
 .modal h3 { margin: 0; font-family: var(--display); font-size: 17px; }
 .modal-body { display: flex; flex-direction: column; gap: 10px; }
 .modal-body p { margin: 0; }
 .modal-act { display: flex; justify-content: flex-end; gap: 8px; }
 .radios { display: flex; flex-direction: column; gap: 6px; }
-.radio { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.radio { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
 .radio:has(input:checked) { border-color: var(--accent-text); background: var(--panel2); }
 .radio input { margin-top: 4px; accent-color: var(--accent); }
 .radio b { display: block; font-weight: 500; }
@@ -251,7 +251,7 @@ button.ib.sm { padding: 2px 0; height: 26px; }
 .warns p.ok { border-left-color: var(--accent-text); }
 .dump { height: 180px; font-family: var(--mono); font-size: 11px; resize: none; }
 #toasts { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 60; align-items: center; pointer-events: none; }
-.toast { background: var(--fg); color: var(--bg); padding: 7px 14px; border-radius: 7px; font-size: 12.5px; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); transition: opacity .4s; max-width: 86vw; }
+.toast { background: var(--fg); color: var(--bg); padding: 7px 14px; border-radius: 4px; font-size: 12.5px; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); transition: opacity .4s; max-width: 86vw; }
 .toast.out { opacity: 0; }
 
 .tl-scroll { padding: 4px var(--gr) 6px var(--gl); }
@@ -280,27 +280,27 @@ button.ib.sm { padding: 2px 0; height: 26px; }
 
 /* ================= 专业化：左侧工具区 / 判定线面板 / 播放选项 ================= */
 .tl-bar { gap: 8px; padding: 10px var(--gr) 8px var(--gl); }
-.tl-bar .seg { height: 32px; padding: 2px; gap: 2px; border: 1px solid var(--line); border-radius: 9px; background: color-mix(in srgb, var(--panel2) 75%, transparent); overflow: visible; }
-.tl-bar .seg button { border: 0; border-radius: 7px; height: 100%; padding: 0 11px; font-size: 13px; font-weight: 500; color: var(--mute); transition: background .12s, color .12s; }
+.tl-bar .seg { height: 32px; padding: 2px; gap: 2px; border: 1px solid var(--line); border-radius: 5px; background: color-mix(in srgb, var(--panel2) 75%, transparent); overflow: visible; }
+.tl-bar .seg button { border: 0; border-radius: 4px; height: 100%; padding: 0 11px; font-size: 13px; font-weight: 500; color: var(--mute); transition: background .12s, color .12s; }
 .tl-bar .seg button + button { border-left: 0; }
 .tl-bar .seg button:hover:not(.on) { color: var(--fg); background: color-mix(in srgb, var(--mute) 16%, transparent); }
 .tl-bar .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .seg button kbd { display: none; font: 500 9.5px var(--mono); opacity: .5; margin-left: 3px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; line-height: 13px; }
-.tl-bar > label { height: 32px; padding: 0 0 0 10px; gap: 2px; border: 1px solid var(--line); border-radius: 9px; background: color-mix(in srgb, var(--panel2) 75%, transparent); font-size: 12px; color: var(--mute); }
-.tl-bar > label select { border: 0; background: transparent; height: 100%; padding: 0 6px 0 4px; font-size: 13px; color: var(--fg); border-radius: 0 9px 9px 0; }
-.zoom { gap: 0; height: 32px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: color-mix(in srgb, var(--panel2) 75%, transparent); }
+.tl-bar > label { height: 32px; padding: 0 0 0 10px; gap: 2px; border: 1px solid var(--line); border-radius: 5px; background: color-mix(in srgb, var(--panel2) 75%, transparent); font-size: 12px; color: var(--mute); }
+.tl-bar > label select { border: 0; background-color: transparent; height: 100%; padding: 0 24px 0 4px; font-size: 13px; color: var(--fg); border-radius: 0 5px 5px 0; background-position: right 7px center; }
+.zoom { gap: 0; height: 32px; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--panel2) 75%, transparent); }
 .zoom button { width: 32px; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 16px; }
 .zoom button + button { border-left: 1px solid var(--line); }
 .zoom button:hover:not(:disabled) { background: color-mix(in srgb, var(--mute) 16%, transparent); }
 #tlHint { flex: 1 1 100%; font-size: 11px; line-height: 1.5; color: var(--mute); }
 .app.vert .tl-bar .sp { display: none; }
 
-.insp input[type=text], .insp input[type=number], .insp select { height: 30px; border-radius: 8px; }
+.insp input[type=text], .insp input[type=number], .insp select { height: 30px; border-radius: 4px; }
 input[type=text]:focus-visible, input[type=number]:focus-visible, select:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: 0; border-color: var(--accent); }
 .chips { gap: 6px; }
-.chip { border-radius: 8px; padding: 4px 10px; font-size: 12px; background: var(--panel2); border: 1px solid var(--line); }
+.chip { border-radius: 4px; padding: 4px 10px; font-size: 12px; background: var(--panel2); border: 1px solid var(--line); }
 .chip:hover:not(.on) { border-color: var(--mute); }
-.btnrow button { height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; font-size: 12.5px; padding: 0 12px; }
+.btnrow button { height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 4px; font-size: 12.5px; padding: 0 12px; }
 .btnrow button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .btnrow.g3 { display: grid; grid-template-columns: repeat(3, 1fr); }
 .btnrow.g1 button { width: 100%; }
@@ -311,7 +311,7 @@ input[type=text]:focus-visible, input[type=number]:focus-visible, select:focus-v
 
 @media (min-width: 1700px) { .seg button kbd { display: inline-block; } }
 .opts { gap: 6px 8px; }
-.opts label.chk { height: 28px; display: inline-flex; align-items: center; padding: 0 12px 0 30px; border-radius: 8px; font-size: 12.5px; color: var(--mute); background: color-mix(in srgb, var(--panel2) 75%, transparent); transition: border-color .12s, background .12s, color .12s; }
+.opts label.chk { height: 28px; display: inline-flex; align-items: center; padding: 0 12px 0 30px; border-radius: 4px; font-size: 12.5px; color: var(--mute); background: color-mix(in srgb, var(--panel2) 75%, transparent); transition: border-color .12s, background .12s, color .12s; }
 .opts label.chk::before { content: ""; position: absolute; left: 10px; top: 50%; width: 13px; height: 13px; margin-top: -6.5px; box-sizing: border-box; border: 1.5px solid var(--mute); border-radius: 4px; transition: background .12s, border-color .12s; }
 .opts label.chk:has(input:checked)::before { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.500 6.200l2.300 2.300 4.700-5' fill='none' stroke='%23111' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat; border-color: var(--accent); }
 .opts label.chk:has(input:checked) { color: var(--fg); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); }
@@ -323,6 +323,26 @@ input[type=text]:focus-visible, input[type=number]:focus-visible, select:focus-v
 #tSeek::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p), var(--line) var(--p)); }
 #tlScroll::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
 #tSeek::-moz-range-thumb, #tlScroll::-moz-range-thumb { box-sizing: border-box; width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--fg); }
+
+/* ================= 按钮统一规范 ================= */
+button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 0 12px; border-radius: 4px; font-size: 13px; font-weight: 500; line-height: 1.2; transition: background .12s, border-color .12s, color .12s, transform .06s, filter .12s; }
+button:hover:not(:disabled) { background: color-mix(in srgb, var(--mute) 16%, var(--panel2)); border-color: color-mix(in srgb, var(--mute) 70%, var(--line)); }
+button:not(:disabled):active { transform: translateY(.5px); }
+button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: 1px; }
+button.prim { font-weight: 600; box-shadow: 0 1px 0 rgba(0,0,0,.12); }
+button.prim:hover:not(:disabled) { background: var(--accent); }
+button.danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); background: color-mix(in srgb, var(--danger) 10%, var(--panel2)); }
+button svg.bi { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.modal-act button { min-height: 34px; padding: 0 18px; }
+select { -webkit-appearance: none; appearance: none; padding-right: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.500 4.500L6 8l3.500-3.500' fill='none' stroke='%238a93a3' stroke-width='1.600' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; background-size: 12px; }
+.tl-bar > label select { background-color: transparent; }
+.transport { gap: 8px 12px; }
+.transport .ib { width: 34px; height: 34px; min-height: 0; border-radius: 5px; background: color-mix(in srgb, var(--panel2) 75%, transparent); }
+.transport #tPlay { width: 42px; height: 42px; border-radius: 6px; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent); }
+.transport #tPlay:hover:not(:disabled) { background: var(--accent); filter: brightness(1.07); }
+.transport .time { font-family: var(--mono); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.transport > label:not(.chk) { height: 30px; padding: 0 0 0 10px; gap: 2px; border: 1px solid var(--line); border-radius: 5px; background: color-mix(in srgb, var(--panel2) 75%, transparent); font-size: 12px; }
+.transport > label:not(.chk) select { border: 0; background-color: transparent; height: 100%; font-size: 13px; color: var(--fg); padding-left: 4px; }
 </style>
 <script>/*!
 
@@ -1088,7 +1108,7 @@ function startAudioAt(t) {
       P.wa = { src, when, at }; P.mode = 'wa'; P.audioReady = true; P.hitUpTo = t + latency();
     };
     if (AC.state === 'running') go();
-    else { P.mode = 'wa-wait'; AC.resume().then(() => { if (S.playing && P.mode === 'wa-wait') go(); }).catch(() => { P.dead = true; }); }
+    else { P.mode = 'wa-wait'; AC.resume().then(() => { if (S.playing && P.mode === 'wa-wait') startAudioAt(S.t); }).catch(() => { P.dead = true; }); }
     return;
   }
   if (at >= 0) {                                    // 备用：<audio> 元素（变速时保持音高）
@@ -1100,7 +1120,7 @@ function startAudioAt(t) {
 function audioClock(now) {
   const m = S.music; if (!m || P.dead) return undefined;
   if (P.mode === 'wa') { const w = P.wa; if (!w) return undefined; const pos = w.at + (AC.currentTime - w.when) * S.rate; if (m.buffer && pos > m.buffer.duration + 0.5) return undefined; return pos - offSec() - latency(); }
-  if (P.mode === 'wa-wait') { if (now - P.audioStart > 2500) { P.dead = true; return undefined; } return 'wait'; }
+  if (P.mode === 'wa-wait') { if (now - P.audioStart > 700) return undefined; return 'wait'; }   // 音频上下文迟迟没恢复：先用自带时钟走，不让画面卡住，恢复后再接上声音
   if (P.mode === 'el') {
     const el = m.el; if (el.ended || (el.paused && P.audioReady)) return undefined;
     if (!P.audioReady) { if (now - P.audioStart > 2500) { P.dead = true; return undefined; } return 'wait'; }
@@ -1266,13 +1286,20 @@ function drawStage() {
       const n = rec.n, hold = n.type === 2, lx = n.x * W / 1350, age = t - rec.ts;
       const tr = S.test.on && S.test.run, jst = tr ? S.test.map.get(rec) : null, jj = tr ? (jst && jst.j) : 'p', fxAge = (tr && jst && jst.jt != null && jj !== 'm') ? t - jst.jt : age, showFx = !n.fake && jj && jj !== 'm';
       const fxImg = SKIN.on && CFG.hitFx && showFx ? (jj === 'g' ? skinTint('hit_fx', 'rgba(70,170,255,.78)') : skinImg('hit_fx')) : null;
-      if (fxImg && fxAge >= 0 && fxAge < SKIN.fxDur) {
-        const NF = SKIN.fxN[0] * SKIN.fxN[1], idx = Math.min(NF - 1, Math.floor(fxAge / SKIN.fxDur * NF)), sw = fxImg.naturalWidth / SKIN.fxN[0], sh = fxImg.naturalHeight / SKIN.fxN[1], d = W * 0.1 * SKIN.fxScale * 1.15 * CFG.fxScale;
+      // Hold：按住期间持续放打击特效（每 0.15 秒一个，叠加播放），其余音符只放一次
+      const PER = 0.15, hEnd = hold ? ((tr && jst && jst.stop != null) ? jst.stop : rec.te) : 0;
+      let kLo = 0, kHi = 0;
+      if (hold && showFx && fxAge >= 0) { kHi = Math.min(Math.floor(Math.max(0, hEnd - (t - fxAge)) / PER + 1e-9), Math.floor(fxAge / PER)); kLo = Math.max(0, Math.floor((fxAge - (fxImg ? SKIN.fxDur : 0.45)) / PER) + 1); }
+      for (let kf = kLo; kf <= kHi; kf++) {
+        const fa = fxAge - kf * PER;
+      if (fxImg && fa >= 0 && fa < SKIN.fxDur) {
+        const NF = SKIN.fxN[0] * SKIN.fxN[1], idx = Math.min(NF - 1, Math.floor(fa / SKIN.fxDur * NF)), sw = fxImg.naturalWidth / SKIN.fxN[0], sh = fxImg.naturalHeight / SKIN.fxN[1], d = W * 0.1 * SKIN.fxScale * 1.15 * CFG.fxScale;
         ctx.save(); ctx.globalAlpha = 1; ctx.drawImage(fxImg, (idx % SKIN.fxN[0]) * sw, Math.floor(idx / SKIN.fxN[0]) * sh, sw, sh, lx - d / 2, -d / 2, d, d); ctx.restore();
-      } else if (CFG.hitFx && !fxImg && showFx && fxAge >= 0 && fxAge < 0.45 && !(SKIN.on && skinImg('hit_fx'))) {
-        const p = fxAge / 0.45, s = H * (0.05 + 0.1 * p);
+      } else if (CFG.hitFx && !fxImg && showFx && fa >= 0 && fa < 0.45 && !(SKIN.on && skinImg('hit_fx'))) {
+        const p = fa / 0.45, s = H * (0.05 + 0.1 * p);
         ctx.strokeStyle = (jj === 'g' ? 'rgba(120,190,255,' : 'rgba(255,240,170,') + (1 - p) + ')'; ctx.lineWidth = Math.max(1, H * 0.004);
         ctx.strokeRect(lx - s / 2, -s / 2, s, s);
+      }
       }
       if (hold ? t >= rec.te : t >= rec.ts) continue;
       const kk = K_SPEED * H * (n.speed || 1), yo = (n.yo || 0) / 900 * H;
@@ -1613,7 +1640,7 @@ function drawNotesBody(ctx, W, H) {
     const r = noteRect(n); if (r.r < GUT - 2 || r.l > W) continue;
     const col = noteColor(n), sel = S.selNotes.has(n), hold = n.type === 2;
     ctx.globalAlpha = n.fake ? .5 : 1;
-    const hh = r.b - r.t, rad = Math.min(3, r.th / 2);
+    const hh = r.b - r.t, rad = Math.min(1, r.th / 2);
     if (hold) { ctx.fillStyle = col; ctx.globalAlpha *= .35; ctx.fillRect(r.l, r.t, r.r - r.l, hh); ctx.globalAlpha = n.fake ? .5 : 1; }
     rr(ctx, r.l, r.t, hold ? r.th : r.r - r.l, hh, rad);
     if (n.above) { ctx.fillStyle = col; ctx.fill(); } else { ctx.fillStyle = CV.lane; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke(); }
@@ -1626,7 +1653,7 @@ function drawNotesBody(ctx, W, H) {
   const tool = { tap: 1, hold: 2, flick: 3, drag: 4 }[S.tool];
   if (tool && M.over && M.x > GUT && M.y > HEAD && !D.k) {
     const b = snapB(xb(M.x)), x = snapX(yN(M.y)), px = bx(b), py = nY(x);
-    { const d = noteDims(tool, 1); ctx.globalAlpha = .55; ctx.fillStyle = noteColor({ type: tool }); rr(ctx, px - d.th / 2, py - d.w / 2, tool === 2 ? Math.max(d.th, S.ppb) : d.th, d.w, Math.min(3, d.th / 2)); ctx.fill(); ctx.globalAlpha = 1; }
+    { const d = noteDims(tool, 1); ctx.globalAlpha = .55; ctx.fillStyle = noteColor({ type: tool }); rr(ctx, px - d.th / 2, py - d.w / 2, tool === 2 ? Math.max(d.th, S.ppb) : d.th, d.w, Math.min(1, d.th / 2)); ctx.fill(); ctx.globalAlpha = 1; }
     ctx.fillStyle = CV.text; ctx.font = '10px "JetBrains Mono", monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
     ctx.fillText(fmtNum(b) + ' · x ' + fmtNum(x), Math.min(px + 10, W - 110), Math.max(py - 10, HEAD + 12));
   }
@@ -1906,7 +1933,7 @@ function testTick(t, dt) {
     if (st) {
       if (st.hold && !st.done) {
         if (testAnyNear(li, r.n)) st.lost = 0; else st.lost += dt;
-        if (st.lost > 0.25) { st.done = true; T.cnt.m++; T.combo = 0; T.last = { j: 'm', t: performance.now() }; } else if (t >= r.te) st.done = true;
+        if (st.lost > 0.25) { st.done = true; st.stop = t; T.cnt.m++; T.combo = 0; T.last = { j: 'm', t: performance.now() }; } else if (t >= r.te) st.done = true;
       }
       continue;
     }
@@ -2284,11 +2311,11 @@ function bindSplit(el, kind) {
 function setFull(on) {
   const w = $('#stageWrap'); if (w.classList.contains('fs') === on) return; w.classList.toggle('fs', on); document.body.classList.toggle('fsb', on);
   const el = document.documentElement;
-  const safari = /Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|CriOS|FxiOS/.test(navigator.userAgent);   // Safari 的系统全屏会在按键时弹“全屏下键入”警告，所以 Safari 只用页面内全屏
-  if (on && !safari) { try { const f = w.requestFullscreen || w.webkitRequestFullscreen; if (f) { const pr = f.call(w); if (pr && pr.catch) pr.catch(() => { }); } } catch (e) { } }
-  else { try { if (document.fullscreenElement || document.webkitFullscreenElement) { const x = document.exitFullscreen || document.webkitExitFullscreen; x.call(document); } } catch (e) { } }
+  /* 所有浏览器统一用“页面内放大”，不调用系统全屏（避免 Safari 的“全屏下键入”警告，行为也一致） */
+  if (!on) { try { if (document.fullscreenElement || document.webkitFullscreenElement) { const x = document.exitFullscreen || document.webkitExitFullscreen; x.call(document); } } catch (e) { } }
   setTimeout(fitStage, 50); setTimeout(fitStage, 300);
 }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#stageWrap').classList.contains('fs')) { e.preventDefault(); setFull(false); } });   // 页面内全屏：Esc 退出
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setFull(false); });
 document.addEventListener('webkitfullscreenchange', () => { if (!document.webkitFullscreenElement) setFull(false); });
 function fitStage() {
@@ -2718,8 +2745,11 @@ function secMotion() {
   const d = sec('motion', '曲线运动', body, false); setTimeout(() => { try { drawMotionPreview(cvp); } catch (e) { } }, 0); return d;
 }
 let lastDraw = 0;
-function frame(now) {
-  { const iv = CFG.fps ? 1000 / CFG.fps : 0; if (iv && now - lastDraw < iv - 2) { requestAnimationFrame(frame); return; } S.fps = S.fps ? S.fps * 0.9 + 0.1 * (1000 / Math.max(1, now - lastDraw)) : 60; lastDraw = now; }
+let _fe = 0;
+function frameErr(e) { if (_fe++ < 3) { try { console.error(e); toast('画面出错，已自动恢复：' + (e && e.message || e)); } catch (x) { } } }
+function frame(now) { try { frameBody(now); } catch (e) { frameErr(e); } requestAnimationFrame(frame); }   // 任何一帧出错都不能让整个画面停住
+function frameBody(now) {
+  { const iv = CFG.fps ? 1000 / CFG.fps : 0; if (iv && now - lastDraw < iv - 2) return; S.fps = S.fps ? S.fps * 0.9 + 0.1 * (1000 / Math.max(1, now - lastDraw)) : 60; lastDraw = now; }
   if (S.playing) {
     const dt = Math.min(0.1, Math.max(0, (now - P.last) / 1000)); P.last = now;
     const m = S.music; let adv = dt * S.rate;
@@ -2729,16 +2759,15 @@ function frame(now) {
     else if (typeof c === 'number') { const drift = c - (S.t + adv), el = P.mode === 'el'; if (Math.abs(drift) > (el ? 0.4 : 0.25)) adv += drift; else if (el) adv += drift * 0.01; else adv = Math.max(adv * 0.5, Math.min(adv * 1.5, adv + drift * 0.05)); }
     else if (m && P.mode === 'el-pre' && S.t + offSec() >= 0) { startAudioAt(S.t); adv = 0; }
     S.t += adv;
-    if (S.hit && !S.test.on) scheduleHits(S.t + latency());
-    if (S.test.on) { if (!S.test.run) testReset(S.t); testTick(S.t, dt); }
-    if (S.t > songEnd() - 1.99 && S.t > cache().noteEnd + 1.5 && (!m || (P.mode === 'wa' ? (m.buffer && S.t + offSec() > m.buffer.duration) : (m.el.paused || m.el.ended)))) pause();
+    try { if (S.hit && !S.test.on) scheduleHits(S.t + latency()); } catch (e) { frameErr(e); }
+    try { if (S.test.on) { if (!S.test.run) testReset(S.t); testTick(S.t, dt); } } catch (e) { frameErr(e); }
+    if (S.t > songEnd() - 1.99 && S.t > cache().noteEnd + 1.5 && (!m || (P.mode === 'el' ? (P.audioReady && (m.el.paused || m.el.ended)) : (S.t + offSec() > (m.buffer ? m.buffer.duration : (isFinite(m.el.duration) ? m.el.duration : 0)))))) pause();
     if (S.follow) ensureVisible();
   }
   const sk = $('#tSeek'); if (document.activeElement !== sk) sk.value = Math.round(clamp(S.t, 0, songEnd()) * 1000);
   $('#tTime').textContent = fmtTime(S.t); $('#tBeat').textContent = '第 ' + curBeat().toFixed(2) + ' 拍';
   const ts = $('#tlScroll'); if (document.activeElement !== ts) { const mx = Math.max(32, Math.ceil(cache().tm.s2b(cache().noteEnd)) + 16); if (+ts.max !== mx) ts.max = mx; ts.value = S.viewBeat; }
-  drawStage(); drawTL();
-  requestAnimationFrame(frame);
+  try { drawStage(); } catch (e) { frameErr(e); } try { drawTL(); } catch (e) { frameErr(e); }
 }
 
 /* ===================== 初始化 ===================== */
@@ -3024,6 +3053,7 @@ button:active:not(:disabled){transform:translateY(1px)}
   // ---- 命令面板
   const click = id => () => document.getElementById(id) && document.getElementById(id).click();
   const cmds = [
+    ['管理者模式…', 'Ctrl+Shift+A', () => window.openAdmin && window.openAdmin()],
     ['播放 / 暂停', '空格', () => (S.playing ? pause() : play())], ['回到开头', 'Home', () => { seek(0); ensureVisible(true); }],
     ['撤销', 'Ctrl+Z', undo], ['重做', 'Ctrl+Shift+Z', redo], ['新建谱面', '', click('bNew')], ['导入…', '', click('bImport')], ['导出…', '', click('bExport')],
     ['工具：选择', 'V', () => setTool('select')], ['工具：平移', 'H', () => setTool('pan')], ['工具：Tap', '1', () => setTool('tap')], ['工具：Hold', '2', () => setTool('hold')], ['工具：Flick', '3', () => setTool('flick')], ['工具：Drag', '4', () => setTool('drag')],
@@ -3095,6 +3125,95 @@ button:active:not(:disabled){transform:translateY(1px)}
   document.querySelectorAll('#toolSeg button').forEach(b => { const m = /\((.)\)\s*$/.exec(b.title || ''); if (m && !b.querySelector('kbd')) { const k = document.createElement('kbd'); k.textContent = m[1]; b.appendChild(k); } });
   const sk = document.getElementById('tSeek');
   if (sk) setInterval(() => { const mn = +sk.min || 0, mx = +sk.max || 1; sk.style.setProperty('--p', Math.max(0, Math.min(100, (+sk.value - mn) / (mx - mn) * 100)) + '%'); }, 100);
+})();
+
+/* ===== 按钮自动加图标（检查器、弹窗里的文字按钮） ===== */
+(function () {
+  const P = {
+    plus: '<path d="M12 5v14M5 12h14"/>', trash: '<path d="M5 7h14M10 7V5h4v2M8 7l1 12h6l1-12"/>', folder: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+    imp: '<path d="M12 4v11M8 11l4 4 4-4"/><path d="M4 18v2h16v-2"/>', exp: '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M4 18v2h16v-2"/>',
+    wave: '<path d="M3 12h2M7 7v10M11 4v16M15 8v8M19 10v4M21 12h0"/>', copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>',
+    reset: '<path d="M4 12a8 8 0 108-8H7"/><path d="M7 1v6"/>'.replace('<path d="M7 1v6"/>', '<path d="M8 4L5 7l3 3"/>'), play: '<path d="M8 5l11 7-11 7z"/>',
+    swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
+  };
+  const R = [[/^(添加|新增|加一层)/, 'plus'], [/^(删|清除|移除)/, 'trash'], [/^(选择|浏览)/, 'folder'], [/^导入/, 'imp'], [/^导出/, 'exp'], [/^分析/, 'wave'], [/^复制/, 'copy'], [/^(恢复|重置|归位)/, 'reset'], [/^试听/, 'play'], [/^替换/, 'swap'], [/^检查/, 'check']];
+  let q = 0;
+  function run() {
+    q = 0;
+    document.querySelectorAll('.insp button, .modal button').forEach(b => {
+      if (b.querySelector('svg') || b.classList.contains('ib') || b.dataset.ic) return;
+      const t = b.textContent.trim(); if (!t || t.length > 10) { b.dataset.ic = '0'; return; }
+      const r = R.find(x => x[0].test(t)); b.dataset.ic = r ? '1' : '0'; if (!r) return;
+      b.insertAdjacentHTML('afterbegin', '<svg class="bi" viewBox="0 0 24 24" aria-hidden="true">' + P[r[1]] + '</svg>');
+    });
+  }
+  new MutationObserver(() => { if (!q) q = requestAnimationFrame(run); }).observe(document.body, { childList: true, subtree: true });
+  run();
+})();
+
+/* ===== 管理者模式（口令以 PBKDF2-SHA256 加盐哈希保存，代码里没有明文） ===== */
+(function () {
+  const A = { salt: '678d45e4ae6f7f9b073cef2a44fee31f', hash: '1601169cb80e7bc28b0fb589bd5ac460af0c7170f7a7352710e9ed4f1d4ae492', it: 200000 };
+  let on = false, fails = 0, lockUntil = 0; try { on = sessionStorage.getItem('phira-adm') === '1'; } catch (e) { }
+  const hx = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), unhex = t => new Uint8Array(t.match(/../g).map(x => parseInt(x, 16)));
+  async function check(pw) {
+    if (!(window.crypto && crypto.subtle)) throw new Error('当前浏览器环境不支持加密校验（需要 https 或本地文件）');
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+    return hx(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unhex(A.salt), iterations: A.it, hash: 'SHA-256' }, key, 256)) === A.hash;
+  }
+  function badge() {
+    let b = document.getElementById('admBadge');
+    if (on && !b) { b = document.createElement('span'); b.id = 'admBadge'; b.textContent = '管理者'; b.title = '管理者模式已开启，点击打开面板'; b.style.cssText = 'margin-left:8px;padding:2px 7px;border-radius:3px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700;cursor:pointer;letter-spacing:.04em'; b.onclick = panel; (document.querySelector('.brand') || document.querySelector('header')).appendChild(b); }
+    else if (!on && b) b.remove();
+  }
+  function login() {
+    const inp = h('input', { type: 'password', autocomplete: 'off', placeholder: '输入管理者口令', style: 'width:100%' }), msg = h('p', { class: 'hint' }, '');
+    const go = async () => {
+      if (Date.now() < lockUntil) { msg.textContent = '错误次数过多，请 ' + Math.ceil((lockUntil - Date.now()) / 1000) + ' 秒后再试'; return; }
+      msg.textContent = '校验中…';
+      try {
+        if (await check(inp.value)) { on = true; fails = 0; try { sessionStorage.setItem('phira-adm', '1'); } catch (e) { } closeModal(); badge(); toast('管理者模式已开启'); panel(); }
+        else { fails++; if (fails >= 5) { lockUntil = Date.now() + 30000; fails = 0; msg.textContent = '错误次数过多，已锁定 30 秒'; } else msg.textContent = '口令不正确（还可尝试 ' + (5 - fails) + ' 次）'; inp.value = ''; inp.focus(); }
+      } catch (e) { msg.textContent = String(e.message || e); }
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    openModal('管理者模式', [h('p', { class: 'hint' }, '需要口令才能进入。'), inp, msg], [h('button', { onclick: closeModal }, '取消'), h('button', { class: 'prim', onclick: go }, '进入')]);
+    setTimeout(() => inp.focus(), 50);
+  }
+  function diag() {
+    const ch = S.chart, nn = ch.lines.reduce((a, L) => a + L.notes.length, 0);
+    let ls = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls += k.length + (localStorage.getItem(k) || '').length; } } catch (e) { }
+    const m = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : '不可用';
+    return ['谱面：' + (ch.meta.name || '(无名)') + '　判定线 ' + ch.lines.length + ' · 音符 ' + nn, '音乐：' + (S.music ? (S.music.buffer ? '已解码 ' + S.music.buffer.duration.toFixed(1) + 's' : '已导入（解码中或使用备用播放）') : '无'),
+      '播放：' + (S.playing ? '播放中' : '停止') + ' t=' + S.t.toFixed(3) + ' 时钟=' + (P.mode || '-') + (P.dead ? '（音频已失效）' : ''), '音频上下文：' + (AC ? AC.state : '未创建'),
+      '帧率：' + Math.round(S.fps || 0) + '　JS 内存：' + m, '本地存储占用：约 ' + (ls / 1024).toFixed(0) + ' KB　自动保存：' + (saveState.err ? '失败' : '正常'), '联机：' + NET.status + (NET.room ? '（房间 ' + NET.room + '）' : ''),
+      '浏览器：' + navigator.userAgent, '屏幕：' + innerWidth + '×' + innerHeight + ' @' + (devicePixelRatio || 1) + 'x'].join('\n');
+  }
+  function jsonView() {
+    let txt; try { txt = JSON.stringify(exportRPE(S.chart), null, 1); } catch (e) { toast('生成失败：' + e.message); return; }
+    const ta = h('textarea', { style: 'width:100%;height:320px;font:11px/1.4 var(--mono);white-space:pre', spellcheck: 'false' }); ta.value = txt;
+    openModal('谱面 JSON（RPE）· ' + (txt.length / 1024).toFixed(0) + ' KB', [h('p', { class: 'hint' }, '可直接修改后点“应用”覆盖当前谱面（会先存一份撤销点）。'), ta],
+      [h('button', { onclick: () => { ta.select(); try { navigator.clipboard.writeText(ta.value); toast('已复制'); } catch (e) { document.execCommand('copy'); } } }, '复制'), h('button', { onclick: panel }, '返回'),
+        h('button', { class: 'prim', onclick: () => { try { pushUndo(); applyChart(parseChartText(ta.value), null); closeModal(); toast('已应用'); } catch (e) { toast('应用失败：' + (e.message || e)); } } }, '应用')]);
+  }
+  async function wipe(what) {
+    if (!(await ask(what === 'save' ? '清除自动保存的谱面？当前页面里的谱面不受影响。' : '重置全部设置和布局？页面会刷新。', '确定'))) return;
+    try { if (what === 'save') localStorage.removeItem(KEY); else { [CFG_KEY, LAY_KEY, 'phira-theme', 'phira-lat', 'phira-skin'].forEach(k => localStorage.removeItem(k)); location.reload(); } } catch (e) { }
+    toast('已完成');
+  }
+  function panel() {
+    if (!on) return login();
+    const d = h('textarea', { readonly: true, style: 'width:100%;height:170px;font:11px/1.5 var(--mono);white-space:pre', spellcheck: 'false' }); d.value = diag();
+    const fps = h('input', { type: 'checkbox' }); fps.checked = !!CFG.showFps; fps.onchange = () => { CFG.showFps = fps.checked; saveCfg(); };
+    openModal('管理者面板', [h('p', { class: 'hint' }, '诊断信息'), d, h('div', { class: 'btnrow' }, h('button', { onclick: () => { d.value = diag(); } }, '刷新'), h('button', { onclick: () => { d.select(); try { navigator.clipboard.writeText(d.value); toast('已复制'); } catch (e) { document.execCommand('copy'); } } }, '复制')),
+      h('label', { style: 'display:inline-flex;align-items:center;gap:8px' }, fps, '画面上常驻显示帧率'),
+      h('p', { class: 'hint' }, '工具'), h('div', { class: 'btnrow' }, h('button', { onclick: jsonView }, '查看 / 编辑谱面 JSON')),
+      h('p', { class: 'hint' }, '危险操作'), h('div', { class: 'btnrow' }, h('button', { class: 'danger', onclick: () => wipe('save') }, '清除自动保存'), h('button', { class: 'danger', onclick: () => wipe('all') }, '重置全部设置'))],
+      [h('button', { onclick: () => { on = false; try { sessionStorage.removeItem('phira-adm'); } catch (e) { } badge(); closeModal(); toast('已退出管理者模式'); } }, '退出管理者模式'), h('button', { class: 'prim', onclick: closeModal }, '关闭')]);
+  }
+  window.openAdmin = panel;
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); panel(); } });
+  badge();
 })();
 </script>
 </body></html>
