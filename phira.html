@@ -1,1076 +1,1033 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light">
-<link rel="icon" href="data:,">
-<title>Phira Editor · 谱面编辑器</title>
-<meta name="description" content="在浏览器里写 Phigros / Phira 谱面：时间轴、事件层、缓动曲线、声音分析、试玩与 .pez 导出。">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500&family=Manrope:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700;900&family=Noto+Sans+SC:wght@300;400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Phira 制谱器 · Lin</title>
+<link rel="preconnect" href="https://fonts.loli.net" crossorigin />
+<link href="https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@600;900&family=Noto+Sans+SC:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
 <style>
-:root{
-  --bg:#ffffff;--bg2:#f7f7f8;--panel:#fbfbfc;--line:#e7e7ea;--line2:#d4d4da;
-  --fg:#111114;--mute:#5c5c66;--dim:#9a9aa3;
-  --yel:#f0a500;--blu:#2b7fff;--pnk:#ff4769;--grn:#0da678;--pur:#8b5cf6;
-  --ui:"Manrope","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-  --disp:"Unbounded","Noto Serif SC","Songti SC",serif;
-  --serif:"Noto Serif SC","Songti SC","STSong",serif;
-  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
-  --ease:cubic-bezier(.22,1,.36,1);
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--fg);font-family:var(--ui);font-weight:400;letter-spacing:.015em;overflow-x:hidden;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
-  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
-::selection{background:#111;color:#fff}
-a{color:inherit;text-decoration:none}
-button{font-family:inherit;cursor:pointer;min-height:36px;background:none;border:0;color:inherit}
-canvas{display:block}
-:focus-visible{outline:2px solid var(--blu);outline-offset:3px;border-radius:6px}
-.wrap{width:min(1180px,100% - 48px);margin:0 auto}
-@media(max-width:640px){.wrap{width:calc(100% - 36px)}}
+  :root{
+    --paper:#edeae3; --ink:#1c1b17; --ink-2:#5c594f; --hair:#c9c4b6;
+    --red:#bc3a26; --blue:#3d5a80; --gold:#a87b24; --green:#57763a;
+    --ease:cubic-bezier(.4,0,.2,1);
+    --spring:cubic-bezier(.18,1.65,.32,1);
+    --serif:"Noto Serif SC","Songti SC","STSong",serif;
+    --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --paper:#161512; --ink:#e7e2d4; --ink-2:#a39d8c; --hair:#3a372e;
+      --red:#e0583c; --blue:#8fb0d8; --gold:#d2a24a; --green:#8fae6a; }
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  /* overflow-x:clip, never hidden: hidden on html/body breaks
+     position:sticky in Safari, which left the formats pin behind */
+  html{scroll-behavior:smooth;overflow-x:clip}
+  body{
+    background:var(--paper); color:var(--ink); font-family:var(--sans);
+    -webkit-font-smoothing:antialiased; overflow-x:clip;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  ::selection{background:var(--red);color:#fff}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:2.25rem}
+  a{color:inherit}
 
-/* scroll progress: a note running along the top */
-#prog{position:fixed;top:0;left:0;height:3px;width:0;background:#111;z-index:210}
-#progNote{position:fixed;top:5px;left:0;width:26px;height:7px;border-radius:4px;background:var(--blu);z-index:210;transform:translateX(-50%);pointer-events:none;
-  box-shadow:0 2px 10px rgba(43,127,255,.45);transition:background .3s}
+  /* the judgment line, morphing as you scroll */
+  #thread{position:fixed;inset:0;z-index:1;pointer-events:none}
+  #progress{position:fixed;left:0;top:0;width:100%;height:2px;background:var(--red);
+    transform-origin:0 50%;transform:scaleX(0);z-index:30;pointer-events:none}
 
-/* ---------- scroll chart rail (desktop): the page is a chart ---------- */
-#rail{position:fixed;right:16px;top:50%;transform:translateY(-50%);width:40px;height:48vh;z-index:150}
-#rail .track{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line2);transform:translateX(-50%)}
-#rail .judge{position:absolute;left:0;right:0;top:78%;height:2px;background:#111;border-radius:2px}
-#rail .judge::after{content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;border-radius:50%;background:#fff;border:2px solid #111;transform:translate(-50%,-50%)}
-.rail-note{position:absolute;left:50%;width:30px;height:9px;border-radius:5px;transform:translate(-50%,-50%);opacity:0;padding:0;min-height:0}
-.rail-note::after{content:"";position:absolute;inset:3px 7px;border-radius:2px;background:rgba(255,255,255,.85)}
-.rail-note .rl{position:absolute;right:38px;top:50%;transform:translateY(-50%) translateX(6px);white-space:nowrap;
-  font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--mute);background:#fff;border:1px solid var(--line);
-  padding:4px 10px;border-radius:999px;opacity:0;transition:.35s var(--ease);pointer-events:none}
-.rail-note.active .rl{opacity:1;transform:translateY(-50%) translateX(0);color:#111;border-color:var(--line2)}
-#railCap{position:absolute;left:50%;bottom:-34px;transform:translateX(-50%);font-family:var(--mono);font-size:9.5px;letter-spacing:.3em;color:var(--dim);white-space:nowrap;writing-mode:vertical-rl}
-@media(max-width:1260px){#rail{display:none}}
 
-/* nav */
-nav{position:fixed;inset:0 0 auto;z-index:100;backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);
-  background:rgba(255,255,255,.78);border-bottom:1px solid var(--line)}
-.nav-in{display:flex;align-items:center;gap:28px;height:62px}
-.logo{display:flex;align-items:center;gap:12px;font-family:var(--disp);font-weight:500;letter-spacing:.22em;font-size:13px}
-.logo-mark{width:34px;height:34px;border-radius:9px;background:#fff;border:1px solid var(--line2);position:relative;overflow:hidden;flex:none}
-.logo-mark i{position:absolute;left:-4px;right:-4px;top:50%;height:2px;background:#111;transform:rotate(-18deg)}
-.logo-mark b{position:absolute;left:50%;top:50%;width:15px;height:5px;border-radius:3px;background:var(--yel);transform:translate(-50%,-200%) rotate(-18deg)}
-.logo small{display:block;font-family:var(--ui);font-weight:500;letter-spacing:.42em;font-size:8.5px;color:var(--dim);margin-top:3px}
-.nav-links{display:flex;gap:2px;margin-left:auto}
-.nav-links a{padding:9px 13px;border-radius:9px;font-size:13.5px;font-weight:500;letter-spacing:.06em;color:var(--mute);transition:.25s}
-.nav-links a:hover{color:#111;background:var(--bg2)}
-.nav-cta{margin-left:8px;background:#111;color:#fff;font-weight:600;letter-spacing:.04em;font-size:13.5px;padding:10px 18px;border-radius:999px;transition:.3s var(--ease)}
-.nav-cta:hover{transform:translateY(-1px);box-shadow:0 10px 26px rgba(0,0,0,.18)}
-@media(max-width:820px){.nav-links{display:none}.nav-cta{margin-left:auto}}
+  /* side index */
+  .rail{position:fixed;right:1.1rem;top:50%;transform:translateY(-50%);z-index:20;
+    display:flex;flex-direction:column;gap:.3rem}
+  .rail a{display:flex;align-items:center;gap:.55rem;justify-content:flex-end;
+    text-decoration:none;font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;
+    color:var(--ink-2);padding:.4rem 0;min-height:2rem;transition:color .45s var(--ease)}
+  .rail a i{display:block;width:1.35rem;height:1px;background:var(--hair);
+    transition:width .55s var(--ease),background .55s var(--ease)}
+  .rail a span{opacity:0;transform:translateX(6px);transition:opacity .45s var(--ease),transform .45s var(--ease)}
+  .rail a.on span{opacity:1;transform:none}
+  .rail a.on{color:var(--ink)}
+  .rail a.on i{width:2.4rem;background:var(--red)}
+  @media (max-width:720px){ .rail{right:.3rem} .rail a span{display:none} .rail a i{width:.65rem} .rail a.on i{width:1.15rem} }
 
-/* floating parallax notes */
-.float-note{position:absolute;border-radius:6px;pointer-events:none;z-index:0;will-change:transform}
-.fn-bar{width:64px;height:11px}
-.fn-dot{width:26px;height:26px;border-radius:50%}
-.fn-ring{width:34px;height:34px;border-radius:50%;background:transparent!important;border:2px solid}
-@media(max-width:640px){.float-note{display:none}}
+  main{position:relative;z-index:2}
+  section{position:relative;padding:14vh 8vw;overflow:hidden}
+  @media (max-width:720px){ section{padding:11vh 7vw} }
 
-/* hero */
-.hero{position:relative;padding:150px 0 0;overflow:hidden}
-.hero::before{content:"";position:absolute;left:0;right:0;top:0;height:800px;pointer-events:none;
-  background-image:radial-gradient(circle,#e3e3e8 1px,transparent 1px);background-size:26px 26px;background-position:center 0;
-  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 520px,transparent 800px);mask-image:linear-gradient(180deg,#000 0,#000 520px,transparent 800px)}
-.hero-in{position:relative;z-index:2;text-align:center}
-.badge{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--line2);background:#fff;
-  padding:8px 16px;border-radius:999px;font-size:12.5px;font-weight:500;letter-spacing:.08em;color:var(--mute)}
-.badge i{width:7px;height:7px;border-radius:50%;background:var(--grn);animation:pulse 2s infinite}
-@keyframes pulse{50%{opacity:.3}}
-h1{margin-top:36px;font-weight:700;line-height:1.08}
-h1 .en{display:block;font-family:var(--disp);font-weight:400;letter-spacing:.01em;line-height:1.14;font-size:clamp(34px,7vw,88px);color:#111}
-h1 .en .dot{color:var(--yel)}
-h1 .zh{display:block;margin-top:28px;font-family:var(--serif);font-weight:900;letter-spacing:.08em;font-size:clamp(27px,4.4vw,50px)}
-h1 .zh em{font-style:normal;position:relative;white-space:nowrap}
-h1 .zh em::after{content:"";position:absolute;left:0;right:0;bottom:.04em;height:.32em;background:rgba(240,165,0,.32);z-index:-1;border-radius:2px}
-.hero-sub{margin:28px auto 0;max-width:640px;color:var(--mute);font-weight:300;letter-spacing:.03em;font-size:clamp(15px,1.9vw,17px);line-height:1.95}
-.hero-sub b{color:#111;font-weight:600}
-.hero-btns{margin-top:38px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-.btn{display:inline-flex;align-items:center;gap:10px;padding:15px 30px;border-radius:999px;font-size:15px;font-weight:600;letter-spacing:.05em;transition:.3s var(--ease);border:1px solid #111}
-.btn-k{background:#111;color:#fff}
-.btn-k:hover{transform:translateY(-3px);box-shadow:0 16px 36px rgba(0,0,0,.2)}
-.btn-g{background:#fff;color:#111;border-color:var(--line2)}
-.btn-g:hover{transform:translateY(-3px);border-color:#111}
-.scroll-hint{margin-top:34px;font-family:var(--mono);font-size:11px;letter-spacing:.34em;color:var(--dim)}
-.scroll-hint b{color:var(--blu);font-weight:500}
-.hero-stats{margin:48px auto 0;display:flex;justify-content:center;flex-wrap:wrap;max-width:880px;border-block:1px solid var(--line)}
-.hstat{padding:20px 36px;border-left:1px solid var(--line)}
-.hstat:first-child{border-left:0}
-.hstat b{display:block;font-family:var(--disp);font-size:22px;font-weight:400}
-.hstat>span{display:block;margin-top:7px;font-size:10.5px;font-weight:500;color:var(--dim);letter-spacing:.2em}
-@media(max-width:640px){.hstat{padding:16px 18px}.hstat b{font-size:16px}.hero{padding-top:116px}}
+  /* per-character ink-bleed reveal, scrubbed by scroll in JS */
+  .ln{display:block;padding:.14em 0;margin:-.14em 0}
+  .ch{display:inline-block;will-change:transform,opacity}
+  html.scrub .ch{opacity:0}
+  .fade{will-change:transform,opacity}
+  html.scrub .fade{opacity:0}
+  /* hero rests fully clear; its ink-bleed is scrubbed by scrolling away */
+  html.scrub .hero .ch,html.scrub .hero .fade{opacity:1}
 
-/* editor mock — its chart is driven by your scroll */
-.mock-zone{position:relative;z-index:2;margin-top:58px;perspective:1400px;text-align:left}
-.mock{border:1px solid var(--line2);border-radius:18px;background:#fff;overflow:hidden;
-  box-shadow:0 40px 90px rgba(17,17,20,.1),0 4px 18px rgba(17,17,20,.05);transform-origin:50% 0;will-change:transform}
-.mock-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-.dot{width:11px;height:11px;border-radius:50%}
-.mock-bar .ttl{margin-left:10px;font-family:var(--mono);font-size:11.5px;color:var(--mute)}
-.mock-bar .chip{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--yel);border:1px solid rgba(240,165,0,.5);padding:4px 10px;border-radius:999px}
-.mock-tools{display:flex;gap:8px;padding:11px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
-.tool{font-size:12.5px;font-weight:500;color:var(--mute);border:1px solid var(--line);padding:6px 13px;border-radius:999px;background:#fff}
-.tool.on{color:#fff;background:#111;border-color:#111;font-weight:700}
-.tool .k{font-family:var(--mono);font-size:10.5px;opacity:.6;margin-left:5px}
-.mock-tools .bpm{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--blu)}
-.mock-prev{position:relative;height:320px;background:var(--panel);overflow:hidden}
-@media(max-width:640px){.mock-prev{height:230px}}
-#heroCv{position:absolute;inset:0;width:100%;height:100%}
-.mock-hud{position:absolute;top:14px;left:18px;font-family:var(--mono);font-size:12px;color:var(--dim);line-height:1.9;pointer-events:none}
-.mock-hud b{color:#111;font-size:16px;font-weight:400;font-family:var(--disp)}
-.mock-hud .acc{color:var(--yel);font-weight:500}
-.mock-tag{position:absolute;right:16px;bottom:12px;font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--dim);pointer-events:none}
-.mock-tl{position:relative;border-top:1px solid var(--line);background:#fff;padding:12px 16px 14px;overflow:hidden}
-.wave{display:flex;align-items:center;gap:2px;height:36px;margin-bottom:10px}
-.wave i{flex:1;background:linear-gradient(180deg,var(--blu),rgba(43,127,255,.25));border-radius:2px;min-width:2px;transform-origin:center}
-.lane{display:flex;align-items:center;gap:10px;margin-top:6px}
-.lane span{font-family:var(--mono);font-size:10.5px;color:var(--dim);width:52px;flex:none;text-align:right}
-.lane .track{position:relative;flex:1;height:17px;background:var(--bg2);border-radius:5px;overflow:hidden}
-.blk{position:absolute;top:3px;height:11px;border-radius:3px}
-#playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--yel);box-shadow:0 0 10px rgba(240,165,0,.7);z-index:3;left:74px}
+  /* staggered definition rows, scrubbed by scroll */
+  html.scrub .stag>div{opacity:0}
 
-/* marquee — speed follows your scroll */
-.marquee{margin-top:84px;border-block:1px solid var(--line);padding:18px 0;overflow:hidden;white-space:nowrap;
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.mq-track{display:inline-flex;will-change:transform}
-.mq-track span{font-family:var(--disp);font-weight:400;font-size:clamp(17px,2.6vw,30px);letter-spacing:.05em;padding:0 26px;color:transparent;-webkit-text-stroke:1px #c9c9d1}
-.mq-track span.solid{color:#111;-webkit-text-stroke:0}
-.mq-track span.y{color:var(--yel);-webkit-text-stroke:0}
-.mq-track span.b{color:var(--blu);-webkit-text-stroke:0}
-.mq-track span.p{color:var(--pnk);-webkit-text-stroke:0}
-.mq-track span.star{color:var(--dim);-webkit-text-stroke:0;font-size:.7em;align-self:center}
+  /* ---------- hero ---------- */
+  .hero{min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding-top:6vh;padding-bottom:7vh}
+  .hero>*{position:relative;z-index:1}
+  .hero .ghost{position:absolute;z-index:0;right:-7vw;top:2vh;
+    font-family:var(--serif);font-weight:900;font-size:40vw;line-height:1;
+    color:transparent;-webkit-text-stroke:1.5px var(--hair);opacity:.55;
+    pointer-events:none;user-select:none;will-change:transform}
+  .hero .who{font-family:var(--mono);font-size:.78rem;letter-spacing:.34em;color:var(--ink-2);margin-bottom:1.6rem}
+  .hero h1{font-family:var(--serif);font-weight:900;line-height:1.12;
+    font-size:clamp(2.7rem,min(9.5vw,13.5vh),8.5rem);letter-spacing:.01em}
+  .hero h1 .red{color:var(--red)}
+  .hero .sub{margin-top:1.6rem;font-size:clamp(1rem,2.4vw,1.25rem);line-height:1.85;color:var(--ink-2);max-width:32em}
+  .hero .sub b{color:var(--ink);font-weight:500}
+  @media (max-width:720px){ .hero .ghost{font-size:64vw;right:-16vw} }
+  .cta-row{margin-top:2rem;display:flex;flex-wrap:wrap;gap:.9rem;align-items:center}
+  .open-link{display:inline-flex;align-items:center;gap:.7rem;
+    font-family:var(--mono);font-size:.85rem;letter-spacing:.14em;text-decoration:none;
+    padding:1rem 1.7rem;border:1px solid var(--ink);border-radius:999px;
+    transition:background .5s var(--ease),color .5s var(--ease)}
+  .open-link:hover{background:var(--ink);color:var(--paper)}
+  .open-link .arr{transition:transform .5s var(--ease)}
+  .open-link:hover .arr{transform:translate(3px,-3px)}
+  .open-link.solid{background:var(--red);border-color:var(--red);color:#fff}
+  .open-link.solid:hover{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+  .stats{margin-top:3rem;display:flex;flex-wrap:wrap;gap:2.2rem 3.4rem}
+  .stats div b{display:block;font-family:var(--mono);font-weight:500;font-size:clamp(2.5rem,6vw,3.6rem);line-height:1;color:var(--red)}
+  .stats div span{display:block;margin-top:.55rem;font-size:.82rem;color:var(--ink-2);letter-spacing:.08em}
+  .scroll-cue{margin-top:4.5vh;display:flex;align-items:center;gap:1rem;
+    font-family:var(--mono);font-size:.72rem;letter-spacing:.28em;color:var(--ink-2)}
+  .scroll-cue .stem{width:1px;height:3.2rem;background:var(--hair);position:relative;overflow:hidden}
+  .scroll-cue .stem::after{content:"";position:absolute;left:0;top:0;width:100%;height:42%;background:var(--red)}
 
-/* sections */
-section{position:relative;padding:104px 0 6px;overflow:hidden}
-section.tint{background:var(--bg2)}
-.sec-head{max-width:780px;position:relative;z-index:2}
-.sec-tag{display:flex;align-items:center;gap:14px;font-family:var(--mono);font-size:11px;letter-spacing:.4em;color:var(--dim);text-transform:uppercase}
-.sec-tag .no{color:#111;font-weight:500}
-.sec-line{position:relative;flex:1;max-width:220px;height:2px;background:var(--line);border-radius:2px;overflow:visible}
-.sec-line i{position:absolute;left:0;top:50%;width:30px;height:8px;border-radius:4px;transform:translate(-50%,-50%);will-change:left}
-.sec-head h2{margin-top:22px;font-family:var(--serif);font-size:clamp(30px,4.4vw,48px);font-weight:900;letter-spacing:.03em;line-height:1.35}
-.sec-head h2 em{font-style:normal;color:var(--blu)}
-.sec-head p{margin-top:18px;color:var(--mute);font-weight:300;letter-spacing:.03em;line-height:1.95;font-size:15.5px}
-.rv{transition:opacity .9s var(--ease),transform .9s var(--ease)}
-html.js .rv{opacity:0;transform:translateY(34px)}
-html.js .rv.in{opacity:1;transform:none}
+  /* marquee ticker */
+  .ticker{position:relative;z-index:2;overflow:hidden;border-top:1px solid var(--hair);
+    border-bottom:1px solid var(--hair);padding:.85rem 0;white-space:nowrap}
+  .ticker .track{display:inline-block;will-change:transform}
+  .ticker span{font-family:var(--mono);font-size:.74rem;letter-spacing:.3em;color:var(--ink-2);
+    padding:0 1.6rem}
+  .ticker b{color:var(--red);font-weight:500}
 
-/* features — hairline grid, detailed */
-.feat{margin-top:54px;display:grid;grid-template-columns:1fr 1fr;column-gap:64px;position:relative;z-index:2}
-@media(max-width:860px){.feat{grid-template-columns:1fr}}
-.fitem{border-top:1px solid var(--line2);padding:30px 2px 34px;transition:.35s var(--ease)}
-.fitem:hover{border-top-color:#111}
-.fitem .fhead{display:flex;align-items:center;gap:16px}
-.fshape{flex:none;width:52px;height:34px;display:grid;place-items:center}
-.fshape i{display:block;border-radius:5px;transition:transform .45s var(--ease)}
-.fitem:hover .fshape i{transform:translateY(-4px) rotate(-4deg)}
-.fitem h3{font-family:var(--serif);font-size:21px;font-weight:700;letter-spacing:.04em}
-.fitem h3 small{display:block;font-family:var(--mono);font-weight:400;font-size:10px;letter-spacing:.3em;color:var(--dim);margin-top:5px}
-.fitem p{margin-top:14px;color:var(--mute);font-weight:300;letter-spacing:.025em;font-size:14.5px;line-height:1.9}
-.fitem ul{margin-top:14px;list-style:none;display:grid;gap:7px}
-.fitem li{position:relative;padding-left:20px;color:var(--mute);font-size:13.5px;line-height:1.75;font-weight:300}
-.fitem li::before{content:"";position:absolute;left:0;top:.62em;width:11px;height:4px;border-radius:2px;background:var(--line2)}
-.fitem li b{color:#111;font-weight:600}
-#waveCv{width:100%;height:104px;margin-top:18px;border:1px solid var(--line);border-radius:12px;background:#fff}
-.tags{margin-top:16px;display:flex;gap:7px;flex-wrap:wrap}
-.tag{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:var(--mute);border:1px solid var(--line2);padding:4px 11px;border-radius:999px;background:#fff}
-.tag.y{color:var(--yel);border-color:rgba(240,165,0,.55)}
-.tag.b{color:var(--blu);border-color:rgba(43,127,255,.5)}
-.tag.p{color:var(--pnk);border-color:rgba(255,71,105,.5)}
-.tag.g{color:var(--grn);border-color:rgba(13,166,120,.5)}
+  /* ---------- sections ---------- */
+  .sec .body{max-width:44rem;will-change:transform}
+  .sec.right .body{margin-left:auto}
+  .sec .no{font-family:var(--mono);font-size:.75rem;letter-spacing:.3em;color:var(--red)}
+  .sec h2{font-family:var(--serif);font-weight:900;line-height:1.26;margin:.9rem 0 1.1rem;
+    font-size:clamp(2.1rem,6vw,3.9rem)}
+  .sec .lede{font-family:var(--serif);font-size:clamp(1.08rem,2.6vw,1.35rem);line-height:1.8;margin-bottom:.6rem}
+  .sec p.note{color:var(--ink-2);line-height:1.95;font-size:.95rem;max-width:36em;margin-top:1.4rem}
+  .sec p.note b{color:var(--ink);font-weight:500}
 
-/* detail tables */
-.tbl{margin-top:48px;border-top:2px solid #111;position:relative;z-index:2}
-.trow{display:grid;grid-template-columns:190px 1fr 1fr;gap:28px;padding:24px 4px;border-bottom:1px solid var(--line);align-items:start;transition:background .3s}
-.trow:hover{background:var(--panel)}
-.trow.head{padding:14px 4px;font-family:var(--mono);font-size:10.5px;letter-spacing:.28em;color:var(--dim)}
-.tname{display:flex;align-items:center;gap:13px;font-family:var(--disp);font-weight:500;font-size:14px;letter-spacing:.14em}
-.tname .shape{flex:none;border-radius:5px}
-.tname small{display:block;font-family:var(--ui);font-weight:500;font-size:12px;letter-spacing:.1em;color:var(--dim);margin-top:4px}
-.tcell{color:var(--mute);font-weight:300;font-size:14px;line-height:1.9;letter-spacing:.02em}
-.tcell b{color:#111;font-weight:600}
-.tcell .mono{font-family:var(--mono);font-size:12.5px;color:var(--blu)}
-@media(max-width:820px){.trow{grid-template-columns:1fr;gap:10px}.trow.head{display:none}}
-.tbl-note{margin-top:18px;color:var(--dim);font-size:13px;font-weight:300;line-height:1.9}
-.tbl-note b{color:var(--mute);font-weight:600}
-.sub-h{margin-top:64px;font-family:var(--serif);font-size:24px;font-weight:900;letter-spacing:.04em;position:relative;z-index:2}
-.sub-h span{font-family:var(--mono);font-weight:400;font-size:11px;letter-spacing:.3em;color:var(--dim);margin-left:14px}
+  .rows{margin-top:2.2rem;border-top:1px solid var(--hair)}
+  .rows>div{display:grid;grid-template-columns:9.5rem 1fr;gap:1.6rem;
+    padding:1rem 0;border-bottom:1px solid var(--hair);align-items:baseline}
+  .rows dt{font-family:var(--serif);font-weight:600;font-size:1.02rem}
+  .rows dt small{display:block;margin-top:.3rem;font-family:var(--mono);font-weight:400;
+    font-size:.68rem;letter-spacing:.18em;color:var(--ink-2)}
+  .rows dd{color:var(--ink-2);line-height:1.9;font-size:.95rem}
+  .rows dd b{color:var(--ink);font-weight:500}
+  .rows dd .glyph{display:inline-block;vertical-align:-.35em;margin-right:.55rem}
+  @media (max-width:560px){
+    .rows>div{grid-template-columns:1fr;gap:.35rem;padding:.9rem 0}
+    .rows dt small{display:inline;margin:0 0 0 .6rem}
+  }
 
-/* demo */
-.demo-shell{margin-top:52px;border:1px solid var(--line2);border-radius:20px;overflow:hidden;background:#fff;
-  box-shadow:0 34px 80px rgba(17,17,20,.09);position:relative;z-index:2}
-.demo-bar{display:flex;align-items:center;gap:14px;padding:16px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.demo-bar .t{font-family:var(--serif);font-weight:700;letter-spacing:.05em;font-size:17px}
-.demo-bar .t small{display:block;color:var(--dim);font-weight:400;font-size:12px;margin-top:3px}
-.demo-score{margin-left:auto;display:flex;gap:28px;font-family:var(--mono);text-align:right}
-.demo-score b{display:block;font-family:var(--disp);font-weight:400;font-size:17px}
-.demo-score span{font-size:10px;color:var(--dim);letter-spacing:.18em}
-#demoCv{width:100%;aspect-ratio:16/8.2;touch-action:none;cursor:pointer;background:var(--panel)}
-@media(max-width:640px){#demoCv{aspect-ratio:4/4.6}.demo-score{gap:16px}}
-.demo-foot{display:flex;align-items:center;gap:12px;padding:14px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
-.dbtn{background:#111;color:#fff;font-weight:600;letter-spacing:.04em;padding:11px 26px;border-radius:999px;font-size:15px;transition:.3s var(--ease)}
-.dbtn:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.2)}
-.dbtn.ghost{background:#fff;color:var(--mute);border:1px solid var(--line2)}
-.dbtn.ghost:hover{color:#111;border-color:#111;box-shadow:none}
-.keys{margin-left:auto;display:flex;gap:6px;align-items:center;color:var(--dim);font-size:12.5px}
-kbd{font-family:var(--mono);font-size:12px;background:#fff;border:1px solid var(--line2);border-bottom-width:3px;border-radius:7px;padding:4px 9px;color:#111}
-@media(max-width:640px){.keys{display:none}}
+  .diagram{margin-top:2.8rem;max-width:44rem}
+  .sec.right .diagram{margin-left:auto}
+  .diagram svg{display:block;width:100%;height:auto;overflow:visible}
+  .diagram figcaption{margin-top:.9rem;font-family:var(--mono);font-size:.68rem;
+    letter-spacing:.2em;color:var(--ink-2)}
+  .readout{font-family:var(--mono);font-size:12px;fill:var(--red);letter-spacing:1px}
 
-/* easing */
-.ease-grid{margin-top:52px;display:grid;grid-template-columns:1.25fr 1fr;gap:20px;position:relative;z-index:2}
-@media(max-width:900px){.ease-grid{grid-template-columns:1fr}}
-.ease-stage{border:1px solid var(--line);border-radius:18px;background:#fff;padding:26px}
-#easeCv{width:100%;height:300px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
-.ease-track{position:relative;height:54px;margin-top:18px;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
-.ease-track::before{content:"";position:absolute;left:26px;right:26px;top:50%;height:2px;background:var(--line2)}
-#easeBall{position:absolute;top:50%;left:26px;width:26px;height:26px;border-radius:50%;background:var(--yel);
-  box-shadow:0 4px 16px rgba(240,165,0,.55);transform:translate(-50%,-50%)}
-.ease-list{border:1px solid var(--line);border-radius:18px;background:#fff;padding:26px}
-.ease-list h3{font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:.04em;margin-bottom:10px}
-.ease-list p{color:var(--mute);font-weight:300;letter-spacing:.025em;font-size:13.5px;line-height:1.95;margin-bottom:18px}
-.ease-btns{display:flex;flex-wrap:wrap;gap:8px}
-.ebtn{background:#fff;border:1px solid var(--line2);color:var(--mute);padding:9px 15px;border-radius:999px;font-size:13.5px;transition:.25s;min-height:38px}
-.ebtn:hover{color:#111;border-color:#111;transform:translateY(-1px)}
-.ebtn.on{background:#111;color:#fff;border-color:#111;font-weight:700}
-.ease-name{margin-top:18px;font-family:var(--mono);font-size:13px;color:var(--blu)}
-.ease-tips{margin-top:22px;border-top:1px solid var(--line);padding-top:18px;display:grid;gap:9px}
-.ease-tips li{list-style:none;position:relative;padding-left:20px;color:var(--mute);font-size:13.5px;font-weight:300;line-height:1.8}
-.ease-tips li::before{content:"";position:absolute;left:0;top:.6em;width:11px;height:4px;border-radius:2px;background:var(--yel)}
-.ease-tips b{color:#111;font-weight:600}
+  /* shortcut keys, highlight scrubbed by scroll */
+  .keys{margin-top:2.2rem;display:grid;grid-template-columns:1fr 1fr;gap:0 3rem;border-top:1px solid var(--hair)}
+  .keys>div{position:relative;overflow:hidden;display:flex;justify-content:space-between;
+    align-items:baseline;gap:1.4rem;padding:.78rem .4rem;border-bottom:1px solid var(--hair)}
+  .keys dt{font-family:var(--mono);font-size:.85rem;white-space:nowrap}
+  .keys>div.sweep dt{color:var(--red)}
+  .keys dd{color:var(--ink-2);font-size:.9rem;text-align:right}
+  @media (max-width:640px){ .keys{grid-template-columns:1fr} }
 
-/* workflow — progress line fills as you scroll */
-.flow{margin-top:56px;position:relative;z-index:2}
-.flow-rail{position:absolute;left:0;right:0;top:25px;height:2px;background:var(--line)}
-#flowFill{position:absolute;left:0;top:0;height:100%;width:0;background:#111}
-#flowNote{position:absolute;top:50%;left:0;width:30px;height:9px;border-radius:5px;background:var(--pnk);transform:translate(-50%,-50%);box-shadow:0 3px 12px rgba(255,71,105,.5)}
-.flow-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:26px;position:relative}
-@media(max-width:1000px){.flow-grid{grid-template-columns:repeat(2,1fr)}.flow-rail{display:none}}
-@media(max-width:560px){.flow-grid{grid-template-columns:1fr}}
-.step{padding-top:0}
-.step .no{width:52px;height:52px;border-radius:50%;border:1px solid var(--line2);background:#fff;display:grid;place-items:center;
-  font-family:var(--disp);font-size:15px;font-weight:400;transition:.4s var(--ease);position:relative;z-index:1}
-.step.lit .no{background:#111;color:#fff;border-color:#111;transform:scale(1.08)}
-.step h3{margin-top:20px;font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:.05em}
-.step p{margin-top:10px;color:var(--mute);font-weight:300;letter-spacing:.025em;font-size:13.5px;line-height:1.95}
-.step .tip{margin-top:12px;font-size:12.5px;color:var(--dim);line-height:1.85;border-top:1px dashed var(--line2);padding-top:11px}
-.step .tip b{color:var(--yel);font-weight:600}
+  /* ---------- ending ---------- */
+  .end{min-height:94svh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
+  .end .knot{font-family:var(--serif);font-weight:900;font-size:clamp(2.5rem,8.5vw,6rem);line-height:1.3}
+  .end .knot .red{color:var(--red)}
+  .end p{margin-top:1.5rem;color:var(--ink-2);line-height:2}
+  .end .url{margin-top:2.6rem;font-family:var(--mono);font-size:.78rem;letter-spacing:.04em;
+    color:var(--ink-2);word-break:break-all;max-width:34em;line-height:1.8}
+  .end .top{margin-top:2.8rem;font-family:var(--mono);font-size:.78rem;letter-spacing:.24em;
+    padding:.9rem 1.6rem;border:1px solid var(--hair);border-radius:999px;
+    transition:border-color .45s var(--ease)}
+  .end .top:hover{border-color:var(--red)}
+  .end .open-link{font-size:1rem;padding:1.3rem 2.9rem;letter-spacing:.22em}
+  .end .sig{margin-top:8vh;font-family:var(--mono);font-size:.7rem;letter-spacing:.3em;color:var(--ink-2)}
 
-/* formats */
-.fmt-grid{margin-top:52px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px;position:relative;z-index:2}
-@media(max-width:900px){.fmt-grid{grid-template-columns:1fr}}
-.fmt{border:1px solid var(--line);border-radius:18px;padding:30px;background:#fff;transition:.35s var(--ease)}
-.fmt:hover{transform:translateY(-5px);border-color:#111;box-shadow:0 24px 50px rgba(17,17,20,.08)}
-.fmt .ext{font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;padding:5px 13px;border-radius:999px;display:inline-block;border:1px solid}
-.fmt h3{margin-top:20px;font-family:var(--serif);font-size:21px;font-weight:700;letter-spacing:.04em}
-.fmt p{margin-top:11px;color:var(--mute);font-weight:300;letter-spacing:.025em;font-size:14.5px;line-height:1.9}
-.fmt ul{margin-top:16px;list-style:none;display:grid;gap:7px;border-top:1px solid var(--line);padding-top:16px}
-.fmt li{position:relative;padding-left:20px;color:var(--mute);font-size:13.5px;font-weight:300;line-height:1.75}
-.fmt li::before{content:"";position:absolute;left:0;top:.62em;width:11px;height:4px;border-radius:2px;background:var(--line2)}
-.fmt li b{color:#111;font-weight:600}
-.pack{margin-top:20px;border:1px dashed var(--line2);border-radius:16px;padding:22px 26px;display:flex;gap:18px;flex-wrap:wrap;align-items:center;position:relative;z-index:2;background:#fff}
-.pack b{font-family:var(--serif);font-size:16px;letter-spacing:.04em}
-.pack span{font-family:var(--mono);font-size:12.5px;color:var(--mute);border:1px solid var(--line);background:var(--panel);padding:6px 13px;border-radius:8px}
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *{transition-duration:.01ms !important}
+  }
 
-/* shortcuts */
-.sc-grid{margin-top:48px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;position:relative;z-index:2}
-@media(max-width:900px){.sc-grid{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:480px){.sc-grid{grid-template-columns:1fr}}
-.sc{display:flex;align-items:center;gap:13px;border:1px solid var(--line);border-radius:13px;padding:15px 17px;background:#fff;font-size:14px;color:var(--mute);transition:.3s}
-.sc:hover{border-color:#111;transform:translateY(-2px)}
-.sc kbd{flex:none;min-width:38px;text-align:center}
-.sc small{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}
+  /* ---------- scroll-cinema additions ---------- */
+  .sec .body,.diagram{position:relative;z-index:1}
+  .sec h2,.hero h1,.end .knot{will-change:transform,opacity}
+  .sec.left h2,.hero h1{transform-origin:0 50%}
+  .sec.right h2{transform-origin:100% 50%}
+  .end .knot{transform-origin:50% 50%}
+  .ghost-num{position:absolute;z-index:0;right:1vw;top:2vh;pointer-events:none;user-select:none;
+    font-family:var(--serif);font-weight:900;line-height:1;font-size:clamp(11rem,30vw,24rem);
+    color:transparent;-webkit-text-stroke:1.5px var(--hair);opacity:.3;will-change:transform,opacity}
+  .sec.right .ghost-num{right:auto;left:1vw}
+  #pct{position:fixed;right:1.1rem;z-index:20;pointer-events:none;
+    bottom:calc(1rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    font-family:var(--mono);font-size:.78rem;letter-spacing:.2em;color:var(--ink-2)}
+  #pct::after{content:" %";color:var(--red)}
+  @media (max-width:720px){ #pct{right:.8rem;font-size:.68rem} }
 
-/* faq */
-.faq{margin-top:48px;border-top:2px solid #111;position:relative;z-index:2}
-.faq details{border-bottom:1px solid var(--line)}
-.faq summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:18px;padding:24px 4px;
-  font-family:var(--serif);font-size:18px;font-weight:700;letter-spacing:.03em;transition:color .25s}
-.faq summary::-webkit-details-marker{display:none}
-.faq summary:hover{color:var(--blu)}
-.faq summary .qn{font-family:var(--mono);font-weight:400;font-size:11px;letter-spacing:.2em;color:var(--dim)}
-.faq summary .plus{margin-left:auto;flex:none;width:30px;height:30px;border:1px solid var(--line2);border-radius:50%;display:grid;place-items:center;
-  font-family:var(--ui);font-weight:300;font-size:19px;line-height:1;transition:.4s var(--ease)}
-.faq details[open] .plus{transform:rotate(45deg);background:#111;color:#fff;border-color:#111}
-.faq .ans{padding:0 4px 28px 52px;max-width:820px;color:var(--mute);font-weight:300;font-size:14.5px;line-height:2;letter-spacing:.025em}
-.faq .ans b{color:#111;font-weight:600}
-@media(max-width:640px){.faq .ans{padding-left:4px}.faq summary{font-size:16px}}
-
-/* final — one black panel on the white page */
-.final{padding:110px 0 100px;position:relative;overflow:hidden}
-.final-panel{position:relative;border-radius:28px;background:#101013;color:#fff;overflow:hidden;padding:96px 32px 88px;text-align:center}
-.final-panel .grid-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:46px 46px;
-  -webkit-mask-image:radial-gradient(700px 420px at 50% 45%,#000,transparent);mask-image:radial-gradient(700px 420px at 50% 45%,#000,transparent)}
-.final-panel .jline{position:absolute;left:-6%;right:-6%;top:64%;height:3px;background:#fff;border-radius:2px;box-shadow:0 0 22px rgba(255,255,255,.75);will-change:transform}
-.final-in{position:relative;z-index:2}
-.final h2{font-family:var(--serif);font-size:clamp(34px,5.6vw,62px);font-weight:900;letter-spacing:.05em;line-height:1.4}
-.final h2 em{font-style:normal;color:var(--yel)}
-.final p{margin:24px auto 0;color:#a8a8b3;font-weight:300;letter-spacing:.04em;max-width:540px;line-height:1.95}
-.final .btn-k{background:#fff;color:#111;border-color:#fff}
-.final .btn-g{background:transparent;color:#fff;border-color:#3a3a42}
-.final .btn-g:hover{border-color:#fff}
-footer{border-top:1px solid var(--line);letter-spacing:.06em;padding:30px 0 calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));color:var(--dim);font-size:13px}
-.foot-in{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
-.foot-in .r{margin-left:auto;font-family:var(--mono);font-size:12px}
-@media(prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation-duration:.01s!important;animation-iteration-count:1!important;transition-duration:.01s!important}
-  html{scroll-behavior:auto}
-}
+  /* horizontal gallery (formats), driven by vertical scroll */
+  .htrack{display:block}
+  .hpanel{position:relative;border-top:2px solid var(--ink);padding:1.4rem 0 2rem;overflow:hidden}
+  .hpanel .hidx{position:absolute;right:-.05em;top:-.28em;font-family:var(--serif);font-weight:900;
+    font-size:7.5rem;line-height:1;color:transparent;-webkit-text-stroke:1.5px var(--hair);
+    opacity:.65;pointer-events:none}
+  .hpanel h3{font-family:var(--serif);font-weight:900;font-size:clamp(1.7rem,4vw,2.5rem);line-height:1.25}
+  .hpanel .hlab{font-family:var(--mono);font-size:.7rem;letter-spacing:.26em;color:var(--red);margin-bottom:.9rem}
+  .hpanel p{color:var(--ink-2);line-height:1.95;font-size:.97rem;max-width:30em;margin-top:1rem}
+  .hpanel p b{color:var(--ink);font-weight:500}
+  .hnotes{display:flex;flex-wrap:wrap;gap:.6rem 3rem;margin-top:1rem}
+  .hnotes p{color:var(--ink-2);line-height:1.85;font-size:.9rem;max-width:34em}
+  .hnotes b{color:var(--ink);font-weight:500}
+  html.h-on .hsec{height:290vh;padding:0;overflow:visible}
+  html.h-on .hpin{position:sticky;top:0;height:100svh;overflow:hidden;
+    display:flex;flex-direction:column;justify-content:center;
+    padding:8vh 0 6vh 8vw}
+  html.h-on .hsec h2{font-size:clamp(2rem,5vw,3.4rem)}
+  html.h-on .htrack{display:flex;gap:2.6rem;will-change:transform;
+    margin-top:4.5vh;padding-right:10vw;align-items:stretch}
+  html.h-on .hpanel{flex:0 0 min(30rem,76vw);min-height:36vh;padding:1.6rem 1.8rem 2rem 0}
+  html.h-on .hnotes{margin-top:4vh;padding-right:8vw}
+  @media (max-width:720px){
+    html.h-on .hpin{padding:7vh 0 5vh 7vw}
+    html.h-on .hpanel{flex-basis:80vw;min-height:34vh}
+    .hpanel .hidx{font-size:5.5rem}
+  }
 </style>
 </head>
 <body>
-<div id="prog"></div><div id="progNote"></div>
 
-<!-- the page itself is a chart: notes fall to the line as you scroll -->
-<div id="rail" aria-hidden="false"><div class="track"></div><div class="judge"></div><span id="railCap">SCROLL CHART</span></div>
+<canvas id="thread" aria-hidden="true"></canvas>
+<div id="progress" aria-hidden="true"></div>
+<div id="pct" aria-hidden="true">00</div>
 
-<nav><div class="wrap nav-in">
-  <a class="logo" href="#top"><span class="logo-mark"><i></i><b></b></span><span>PHIRA<small>EDITOR · 谱面编辑器</small></span></a>
-  <div class="nav-links">
-    <a href="#features">功能</a><a href="#notes">音符与事件</a><a href="#demo">试玩</a><a href="#easing">缓动</a><a href="#flow">流程</a><a href="#faq">问答</a>
-  </div>
-  <a class="nav-cta" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener">打开编辑器 ↗</a>
-</div></nav>
-
-<header class="hero" id="top">
-  <span class="float-note fn-bar" data-speed="-.16" data-rot="-14" style="left:6%;top:210px;background:var(--blu);opacity:.5"></span>
-  <span class="float-note fn-dot" data-speed=".12" data-rot="0" style="right:8%;top:180px;background:var(--yel);opacity:.55"></span>
-  <span class="float-note fn-bar" data-speed=".2" data-rot="10" style="right:14%;top:430px;background:var(--pnk);opacity:.45"></span>
-  <span class="float-note fn-ring" data-speed="-.1" data-rot="0" style="left:11%;top:480px;border-color:var(--grn);opacity:.5"></span>
-  <div class="wrap hero-in">
-    <span class="badge rv"><i></i>单文件 HTML · 打开浏览器就能写谱</span>
-    <h1 class="rv" id="heroTitle"><span class="en">PHIRA EDITOR<span class="dot">.</span></span><span class="zh">让判定线，跟着<em>音乐起舞</em></span></h1>
-    <p class="hero-sub rv">为 <b>Phigros / Phira</b> 而生的谱面编辑器。时间轴摆音符、事件层编排判定线、
-      缓动曲线调手感、声音分析找拍点——写完一键导出 <b>.pez 谱面包</b>，直接进游戏。</p>
-    <div class="hero-btns rv">
-      <a class="btn btn-k" href="#demo">▶ 先玩一段演示</a>
-      <a class="btn btn-g" href="#features">看看它能做什么 ↓</a>
-    </div>
-    <p class="scroll-hint rv">向下滑动 —— <b>谱面会跟着你走</b></p>
-    <div class="hero-stats rv">
-      <div class="hstat"><b><span data-count="4">0</span> 种</b><span>TAP / HOLD / FLICK / DRAG</span></div>
-      <div class="hstat"><b><span data-count="30">0</span>+</b><span>缓动曲线</span></div>
-      <div class="hstat"><b><span data-count="4">0</span> 种</b><span>RPE · 官谱 · PEC · PEZ</span></div>
-      <div class="hstat"><b>1 个</b><span>HTML 文件 · 免安装</span></div>
-    </div>
-
-    <div class="mock-zone rv"><div class="mock" id="mock">
-      <div class="mock-bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>
-        <span class="ttl">phira-editor — 未命名谱面</span><span class="chip">● PREVIEW</span></div>
-      <div class="mock-tools">
-        <span class="tool on">Tap<span class="k">1</span></span><span class="tool">Hold<span class="k">2</span></span>
-        <span class="tool">Flick<span class="k">3</span></span><span class="tool">Drag<span class="k">4</span></span>
-        <span class="tool">选择<span class="k">V</span></span><span class="tool">事件</span><span class="tool">试玩模式</span>
-        <span class="bpm">BPM 172 · 第 <span id="mockBeat">0.00</span> 拍</span>
-      </div>
-      <div class="mock-prev">
-        <canvas id="heroCv"></canvas>
-        <div class="mock-hud">SCORE <b id="mockScore">0000000</b><br>COMBO <span class="acc" id="mockCombo">0</span> · ACC <span class="acc">100.00%</span></div>
-        <span class="mock-tag">SCROLL TO PLAY THE CHART ↓</span>
-      </div>
-      <div class="mock-tl">
-        <div class="wave" id="mockWave"></div>
-        <div class="lane"><span>音符</span><div class="track" data-lane="note"></div></div>
-        <div class="lane"><span>移动 X</span><div class="track" data-lane="move"></div></div>
-        <div class="lane"><span>旋转</span><div class="track" data-lane="rot"></div></div>
-        <div class="lane"><span>流速</span><div class="track" data-lane="spd"></div></div>
-        <div id="playhead"></div>
-      </div>
-    </div></div>
-  </div>
-  <div class="marquee" aria-hidden="true"><div class="mq-track" id="mq"></div></div>
-</header>
+<nav class="rail" aria-label="章节索引">
+  <a href="#top" data-sec="top"><span>开头</span><i></i></a>
+  <a href="#notes" data-sec="notes"><span>音符</span><i></i></a>
+  <a href="#lines" data-sec="lines"><span>判定线</span><i></i></a>
+  <a href="#easing" data-sec="easing"><span>缓动</span><i></i></a>
+  <a href="#formats" data-sec="formats"><span>格式</span><i></i></a>
+  <a href="#bpm" data-sec="bpm"><span>BPM</span><i></i></a>
+  <a href="#preview" data-sec="preview"><span>预览</span><i></i></a>
+  <a href="#keys" data-sec="keys"><span>快捷键</span><i></i></a>
+  <a href="#end" data-sec="end"><span>打开</span><i></i></a>
+</nav>
 
 <main>
-<!-- 01 features -->
-<section id="features">
-  <span class="float-note fn-bar" data-speed=".14" data-rot="12" style="right:4%;top:150px;background:var(--blu);opacity:.35"></span>
-  <span class="float-note fn-dot" data-speed="-.12" data-rot="0" style="left:3%;top:640px;background:var(--pnk);opacity:.35"></span>
-  <div class="wrap">
-  <div class="sec-head rv"><div class="sec-tag"><span class="no">01</span>Features<span class="sec-line"><i style="background:var(--blu)"></i></span></div>
-    <h2>写谱要用的，<em>都在一个页面里</em></h2>
-    <p>不用装软件、不用配环境。导入音乐，在时间轴上摆音符，用事件让判定线移动、旋转、变速——所见即所得，预览画面和游戏里一模一样。下面每一项，都是编辑器里真实能用的功能。</p></div>
-
-  <div class="feat">
-    <article class="fitem rv"><div class="fhead"><span class="fshape"><i style="width:46px;height:11px;background:var(--blu)"></i></span>
-      <h3>四种音符，上下都能落<small>NOTES</small></h3></div>
-      <p>Tap、Hold、Flick、Drag 一键切换，音符从判定线上侧还是下侧落下，由你决定。</p>
-      <ul>
-        <li><b>吸附到拍</b>：按节拍细分吸附，X 方向也能对齐到网格</li>
-        <li><b>镜像翻转</b>：选中一段谱面，左右一键镜像</li>
-        <li><b>逐个微调</b>：每个音符的速度倍率、宽度倍率单独可调</li>
-        <li><b>长按复制</b>：触屏长按即可复制、粘贴、删除</li>
-      </ul></article>
-
-    <article class="fitem rv"><div class="fhead"><span class="fshape"><i style="width:46px;height:3px;background:#111;border-radius:2px"></i></span>
-      <h3>多层事件 + 父子判定线<small>EVENTS &amp; LINES</small></h3></div>
-      <p>判定线的演出不是一条事件写到底，而是分层叠加，像图层一样组合。</p>
-      <ul>
-        <li><b>事件分层</b>：移动、旋转、透明度、流速各占一层，互不打架</li>
-        <li><b>父子线</b>：子判定线跟随父线一起动，复杂演出不用一条条硬算</li>
-        <li><b>图片特效</b>：给判定线挂上图片，做专属的视觉演出</li>
-        <li><b>每条线独立</b>：自己的音符、自己的事件、自己的流速</li>
-      </ul></article>
-
-    <article class="fitem rv"><div class="fhead"><span class="fshape"><i style="width:26px;height:26px;border-radius:50%;background:var(--yel)"></i></span>
-      <h3>声音分析，自动找拍点<small>AUDIO ANALYSIS</small></h3></div>
-      <p>分析整首歌，把重复出现的音色标成 A、B、C，人声统一标 V。选中音符一键吸附到最近的标记，再也不用靠耳朵猜位置。</p>
-      <canvas id="waveCv"></canvas>
-      <div class="tags"><span class="tag y">A / B / C 音色标记</span><span class="tag p">V 人声标记</span><span class="tag b">一键吸附</span></div></article>
-
-    <article class="fitem rv"><div class="fhead"><span class="fshape"><i style="width:46px;height:11px;background:var(--pnk)"></i></span>
-      <h3>试玩模式，即写即打<small>PLAYTEST</small></h3></div>
-      <p>播放时直接在预览画面上点击判定，写一段打一段，手感不对马上回去改。</p>
-      <ul>
-        <li><b>完整结算</b>：分数、Perfect 数、最大连击一目了然</li>
-        <li><b>打击音</b>：每种音符都有对应的打击反馈声</li>
-        <li><b>倍速播放</b>：慢放逐拍检查，快进跳过已确认的段落</li>
-        <li><b>原版皮肤</b>：预览用的就是游戏里的音符样式</li>
-      </ul></article>
-
-    <article class="fitem rv"><div class="fhead"><span class="fshape"><i style="width:34px;height:34px;border-radius:50%;background:transparent;border:3px solid var(--grn)"></i></span>
-      <h3>谱面检查，一键修正<small>CHART CHECK</small></h3></div>
-      <p>导出前先体检，避免进游戏才发现谱面飞了。</p>
-      <ul>
-        <li><b>负流速检测</b>：流速变负会让音符倒着飞，检查会直接指出</li>
-        <li><b>方向统计</b>：统计音符落下方向，异常一眼可见</li>
-        <li><b>点击跳转</b>：点问题条目，播放头直接跳到出错位置</li>
-        <li><b>一键修正</b>：负流速问题可以自动修复</li>
-      </ul></article>
-
-    <article class="fitem rv"><div class="fhead"><span class="fshape"><i style="width:46px;height:11px;background:var(--pur)"></i></span>
-      <h3>时间轴为核心，触屏优先<small>TIMELINE &amp; TOUCH</small></h3></div>
-      <p>波形、音符、事件同屏对齐，电脑和平板上是同一套操作。</p>
-      <ul>
-        <li><b>播放头跟随</b>：滚轮平移、缩放，始终看得清当前拍</li>
-        <li><b>布局可拖</b>：面板高度宽度都能调整，明暗主题一键切换</li>
-        <li><b>大按钮防误触</b>：iPad 和手机上也能舒服地写</li>
-        <li><b>撤销 / 重做</b>：改错了随时退回去</li>
-      </ul></article>
-  </div>
-</div></section>
-
-<!-- 02 notes & events detail -->
-<section id="notes" class="tint">
-  <span class="float-note fn-bar" data-speed="-.14" data-rot="-9" style="left:4%;top:220px;background:var(--yel);opacity:.4"></span>
-  <span class="float-note fn-ring" data-speed=".12" data-rot="0" style="right:5%;top:900px;border-color:var(--blu);opacity:.4"></span>
-  <div class="wrap">
-  <div class="sec-head rv"><div class="sec-tag"><span class="no">02</span>Notes &amp; Events<span class="sec-line"><i style="background:var(--yel)"></i></span></div>
-    <h2>音符与判定线，<em>逐项说清</em></h2>
-    <p>一张 Phira 谱面，本质上就是「音符」加「判定线事件」。先搞懂这两样分别能调什么，写谱时就不会卡壳。</p></div>
-
-  <h3 class="sub-h rv">四种音符<span>HOW EACH NOTE IS JUDGED</span></h3>
-  <div class="tbl rv">
-    <div class="trow head"><span>音符</span><span>玩家怎么打</span><span>编辑时能调什么</span></div>
-    <div class="trow">
-      <div class="tname"><span class="shape" style="width:44px;height:11px;background:var(--blu)"></span><span>TAP<small>点击 · 蓝色</small></span></div>
-      <p class="tcell">音符落到判定线时<b>点一下</b>。最基础的音符，决定谱面的节奏骨架——先把 Tap 摆对拍，其他音符再往上加。</p>
-      <p class="tcell">位置、所在拍、上 / 下侧、<b>速度倍率</b>、<b>宽度倍率</b>。快捷键 <span class="mono">1</span> 切换。</p>
+  <!-- hero -->
+  <section class="hero" id="top" data-watch>
+    <div class="ghost" id="ghost" aria-hidden="true">谱</div>
+    <p class="who fade">LIN · PHIRA 制谱器</p>
+    <h1 data-split>
+      <span class="ln"><span>在浏览器里，</span></span>
+      <span class="ln" style="--d:.12s"><span>写 <span class="red">Phigros</span> 谱。</span></span>
+    </h1>
+    <p class="sub fade" style="--d:.3s">不用安装。打开链接就能写。<br>
+      谱面自动保存在本机浏览器，<b>刷新不丢</b>。写完导出，Phira 直接导入。</p>
+    <div class="cta-row fade" style="--d:.42s">
+      <a class="open-link solid" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener">打开编辑器 <span class="arr">↗</span></a>
+      <a class="open-link" href="#notes">看功能 ↓</a>
     </div>
-    <div class="trow">
-      <div class="tname"><span class="shape" style="width:20px;height:34px;background:linear-gradient(180deg,rgba(43,127,255,.2),var(--blu))"></span><span>HOLD<small>长按 · 蓝色长条</small></span></div>
-      <p class="tcell">按住不放，<b>跟完整条</b>。适合长音和持续的旋律线，尾巴结束的位置同样要对准拍点。</p>
-      <p class="tcell">起始拍、<b>持续长度</b>（拖尾巴调整）、速度与宽度倍率。快捷键 <span class="mono">2</span> 切换。</p>
+    <div class="stats fade" style="--d:.55s">
+      <div><b data-count="4">0</b><span>种音符</span></div>
+      <div><b data-count="29">0</b><span>条缓动曲线</span></div>
+      <div><b data-count="3">0</b><span>种导入格式</span></div>
+      <div><b>.pez</b><span>导出谱面包</span></div>
     </div>
-    <div class="trow">
-      <div class="tname"><span class="shape" style="width:44px;height:11px;background:var(--pnk)"></span><span>FLICK<small>滑动 · 粉色</small></span></div>
-      <p class="tcell">手指<b>划过</b>判定线即可，不要求精准点击。常用来表现重音、转折和需要「甩手」的段落。</p>
-      <p class="tcell">位置、所在拍、上 / 下侧、速度与宽度倍率。快捷键 <span class="mono">3</span> 切换。</p>
-    </div>
-    <div class="trow">
-      <div class="tname"><span class="shape" style="width:24px;height:24px;border-radius:50%;background:var(--yel)"></span><span>DRAG<small>拖动 · 黄色圆点</small></span></div>
-      <p class="tcell">手指<b>停留在判定线上</b>接住即可，不用点。适合密集的连续音，减轻手指负担、拉满爽感。</p>
-      <p class="tcell">位置、所在拍、上 / 下侧、速度倍率。快捷键 <span class="mono">4</span> 切换。</p>
-    </div>
-  </div>
-  <p class="tbl-note rv"><b>小提示：</b>四种音符都可以放在判定线的上侧或下侧（快捷键 <b>S</b> 切换当前侧）。同一拍上下同时来音符，就是 Phigros 里经典的「双押」手感来源。</p>
+    <div class="scroll-cue fade" id="cue" style="--d:.65s"><span class="stem"></span>向下滚动</div>
+  </section>
 
-  <h3 class="sub-h rv">判定线事件<span>WHAT A LINE CAN DO</span></h3>
-  <div class="tbl rv">
-    <div class="trow head"><span>事件</span><span>它控制什么</span><span>常见用法</span></div>
-    <div class="trow">
-      <div class="tname"><span class="shape" style="width:44px;height:3px;background:#111"></span><span>移动 X / Y<small>MOVE</small></span></div>
-      <p class="tcell">判定线在画面中的<b>位置</b>。X 是左右，Y 是上下，事件写在时间轴上，从起始值平滑变到结束值。</p>
-      <p class="tcell">副歌时把线推向玩家、间奏时让线退到角落、配合旋律左右摇摆。</p>
-    </div>
-    <div class="trow">
-      <div class="tname"><span class="shape" style="width:44px;height:3px;background:var(--pur);transform:rotate(-16deg)"></span><span>旋转<small>ROTATE</small></span></div>
-      <p class="tcell">判定线的<b>角度</b>。转起来之后，音符的落下方向也跟着转，这是 Phigros 谱面最有标志性的演出。</p>
-      <p class="tcell">缓慢倾斜制造压迫感、整圈旋转做高潮、来回摆动跟节拍。</p>
-    </div>
-    <div class="trow">
-      <div class="tname"><span class="shape" style="width:44px;height:3px;background:var(--dim);opacity:.45"></span><span>透明度<small>ALPHA</small></span></div>
-      <p class="tcell">判定线<b>显不显眼</b>。可以淡入淡出，也可以完全隐藏，只留音符在飞。</p>
-      <p class="tcell">新线登场时淡入、收尾时淡出、隐藏线做「盲打」段落。</p>
-    </div>
-    <div class="trow">
-      <div class="tname"><span class="shape" style="width:44px;height:11px;background:var(--grn)"></span><span>流速<small>SPEED</small></span></div>
-      <p class="tcell">音符<b>飞向判定线的速度</b>。流速越快音符越「冲」，越慢越飘。注意别写成负数——谱面检查会帮你抓出来。</p>
-      <p class="tcell">高潮加速、抒情段放慢、瞬间变速制造「假停顿」的惊喜。</p>
-    </div>
-    <div class="trow">
-      <div class="tname"><span class="shape" style="width:30px;height:30px;border-radius:50%;background:transparent;border:3px solid var(--yel)"></span><span>父子线 / 特效<small>PARENT &amp; FX</small></span></div>
-      <p class="tcell">子判定线<b>继承父线的移动和旋转</b>，再叠加自己的事件；还能给线挂图片特效。</p>
-      <p class="tcell">多条线像扇子一样展开、镜像对称演出、专属视觉符号。</p>
-    </div>
-  </div>
-  <p class="tbl-note rv"><b>每个事件都能选缓动。</b>同样的移动，匀速是「滑过去」，回弹缓动是「弹过去」——下一节的缓动实验室可以直接上手感受区别。</p>
-</div></section>
+  <div class="ticker" aria-hidden="true"><div class="track" id="tick1"></div></div>
 
-<!-- 03 demo -->
-<section id="demo">
-  <span class="float-note fn-dot" data-speed=".15" data-rot="0" style="right:6%;top:180px;background:var(--grn);opacity:.4"></span>
-  <div class="wrap">
-  <div class="sec-head rv"><div class="sec-tag"><span class="no">03</span>Playable Demo<span class="sec-line"><i style="background:var(--pnk)"></i></span></div>
-    <h2>判定线会转，<em>你跟得上吗？</em></h2>
-    <p>这不是视频——是能打的。音符落到判定线上时，点击它所在的位置（或按 D F J K）。判定线会慢慢旋转，和真谱面一样。不操作时它会自己演示，点击画面即可接管。</p></div>
+  <!-- 01 音符 -->
+  <section class="sec right" id="notes" data-watch>
+    <div class="body" data-skew>
+      <p class="no fade">01 — 音符</p>
+      <h2 data-split><span class="ln"><span>四种键，</span></span>
+          <span class="ln" style="--d:.1s"><span>点一下就放</span></span></h2>
+      <p class="lede fade" style="--d:.15s">工具栏选类型。在时间轴或预览画面里点击放置。</p>
+      <dl class="rows">
+        <div><dt>Tap<small>点击</small></dt>
+          <dd><svg class="glyph" width="44" height="12" viewBox="0 0 44 12" aria-hidden="true"><rect x="2" y="3.5" width="40" height="5" rx="2.5" fill="var(--ink)"/></svg>到判定线时点一下。选择工具下双击空白处，也能加一个 Tap。</dd></div>
+        <div><dt>Hold<small>长按</small></dt>
+          <dd><svg class="glyph" width="44" height="12" viewBox="0 0 44 12" aria-hidden="true"><rect x="2" y="3.5" width="40" height="5" rx="2.5" fill="var(--ink)" opacity=".45"/><rect x="16" y="1" width="12" height="10" fill="var(--ink)" opacity=".45"/></svg>按住到尾。拖右端改长度，开始拍、结束拍也能直接填数字。</dd></div>
+        <div><dt>Flick<small>滑动</small></dt>
+          <dd><svg class="glyph" width="44" height="14" viewBox="0 0 44 14" aria-hidden="true"><path d="M8 12 L36 2 L28 13 Z" fill="var(--red)"/></svg>到判定线时划一下。方向不限。</dd></div>
+        <div><dt>Drag<small>拖动</small></dt>
+          <dd><svg class="glyph" width="44" height="14" viewBox="0 0 44 14" aria-hidden="true"><circle cx="22" cy="7" r="5.5" fill="none" stroke="var(--ink)" stroke-width="2"/></svg>手指留在附近就能接。不用点。</dd></div>
+      </dl>
+      <p class="note fade" style="--d:.3s">每个音符都能改：<b>开始拍、X 位置（−675 到 675）、上侧或下侧、速度倍率、宽度倍率、透明度、假音符</b>。点在判定线上侧是上落，下侧是下落。</p>
+      <p class="note fade" style="--d:.35s">拍吸附有 1、2、3、4、6、8、12、16、24、32、48 分。X 吸附把位置对齐到固定格。按住 <b>Alt</b> 临时关吸附。框选多选，Shift 加选，镜像 X 一键翻转。</p>
+    </div>
+    <figure class="diagram fade" style="--d:.2s">
+      <svg viewBox="0 0 560 300" role="img" aria-label="音符落向判定线示意">
+        <g stroke="var(--hair)" stroke-width="1">
+          <path d="M70 16 V248 M180 16 V248 M290 16 V248 M400 16 V248 M500 16 V248" stroke-dasharray="2 7"/>
+        </g>
+        <g transform="translate(0 150)"><rect x="42" y="10" width="56" height="9" rx="4.5" fill="var(--ink)"/></g>
+        <g transform="translate(0 66)"><rect x="262" y="10" width="56" height="9" rx="4.5" fill="var(--ink)"/></g>
+        <g transform="translate(0 112)"><circle cx="400" cy="16" r="11" fill="none" stroke="var(--ink)" stroke-width="2"/></g>
+        <g transform="translate(0 38)"><path d="M472 26 l28 -14 -6 28 z" fill="var(--red)"/></g>
+        <g transform="translate(0 118)"><g fill="var(--ink)" opacity=".5"><rect x="152" y="10" width="56" height="9" rx="4.5"/><rect x="172" y="19" width="16" height="58"/></g></g>
+        <path d="M20 248 H540" stroke="var(--ink)" stroke-width="2.4"/>
+        <circle cx="280" cy="248" r="5" fill="var(--red)"/>
+        <g font-family="var(--mono)" font-size="11" fill="var(--ink-2)" letter-spacing="2">
+          <text x="20" y="282">JUDGMENT LINE</text><text x="322" y="282">TAP · HOLD · FLICK · DRAG</text>
+        </g>
+      </svg>
+      <figcaption>四种音符与判定线</figcaption>
+    </figure>
+  </section>
 
-  <div class="demo-shell rv">
-    <div class="demo-bar">
-      <div class="t">演示谱面 · DEMO<small>BPM 140 · 点击音符位置 / 按 D F J K 判定 · Perfect ±75ms</small></div>
-      <div class="demo-score">
-        <div><b id="dScore">0000000</b><span>SCORE</span></div>
-        <div><b id="dCombo">0</b><span>COMBO</span></div>
-        <div><b id="dAcc">100%</b><span>ACC</span></div>
+  <!-- 02 判定线 -->
+  <section class="sec left" id="lines" data-watch>
+    <div class="body" data-skew>
+      <p class="no fade">02 — 判定线</p>
+      <h2 data-split><span class="ln"><span>线会动，</span></span>
+          <span class="ln" style="--d:.1s"><span>事件说了算</span></span></h2>
+      <p class="lede fade" style="--d:.15s">事件视图五行。双击空白处新建事件。</p>
+      <dl class="rows">
+        <div><dt>移动<small>X · Y</small></dt><dd>横向、纵向位置。X 和 Y 分开写，可以走弧线。</dd></div>
+        <div><dt>旋转<small>ROTATE</small></dt><dd>角度，单位是度。导出时自动按 RPE 的方向约定转换。</dd></div>
+        <div><dt>透明度<small>ALPHA</small></dt><dd>淡入淡出。数值 0 到 255。</dd></div>
+        <div><dt>流速<small>SPEED</small></dt><dd>音符下落速度。写负数，音符反向落。</dd></div>
+        <div><dt>缩放<small>贴图线</small></dt><dd>带图片的判定线另有缩放 X、缩放 Y 和颜色事件，逐帧生效。</dd></div>
+      </dl>
+      <p class="note fade" style="--d:.3s">每个事件有<b>开始拍、结束拍、起始值、结束值</b>。拖圆点改数值，拖两端改长度，右键删除。</p>
+      <p class="note fade" style="--d:.35s">一条线可以叠<b>多层事件</b>，层层相加。线可以设<b>父线</b>，子线跟着父线一起动。新增、复制、删除判定线都在右侧面板。</p>
+    </div>
+    <figure class="diagram fade" style="--d:.2s">
+      <svg viewBox="0 0 560 280" role="img" aria-label="判定线旋转移动事件演示">
+        <path d="M60 220 H500" stroke="var(--hair)" stroke-width="1.4" stroke-dasharray="3 6"/>
+        <g id="evLine2">
+          <path d="M110 190 H450" stroke="var(--red)" stroke-width="1.8"/>
+          <path d="M300 150 l26 -13 -5 26 z" fill="var(--red)"/>
+          <circle cx="200" cy="190" r="4" fill="var(--red)"/>
+        </g>
+        <g id="evLine1">
+          <path d="M60 150 H500" stroke="var(--ink)" stroke-width="2.2"/>
+          <rect x="150" y="118" width="52" height="8" rx="4" fill="var(--ink)"/>
+          <circle cx="380" cy="112" r="10" fill="none" stroke="var(--ink)" stroke-width="2"/>
+          <rect x="440" y="122" width="44" height="8" rx="4" fill="var(--blue)"/>
+        </g>
+        <circle id="evPivot" cx="280" cy="150" r="5" fill="var(--red)"/>
+        <text id="evReadout" class="readout" x="60" y="34">ROTATE 0.0° · X 0 · Y 0 · ALPHA 255</text>
+        <g font-family="var(--mono)" font-size="11" fill="var(--ink-2)" letter-spacing="2">
+          <text x="60" y="262">MOVE · ROTATE · ALPHA · SPEED</text>
+        </g>
+      </svg>
+      <figcaption>事件演示：随滚动旋转 · 移动 · 透明度</figcaption>
+    </figure>
+  </section>
+
+  <!-- 03 缓动 -->
+  <section class="sec right" id="easing" data-watch>
+    <div class="body" data-skew>
+      <p class="no fade">03 — 缓动</p>
+      <h2 data-split><span class="ln"><span>动得快慢，</span></span>
+          <span class="ln" style="--d:.1s"><span>由曲线定</span></span></h2>
+      <p class="lede fade" style="--d:.15s">29 条 RPE 缓动。点开选择器，看着曲线选。</p>
+      <dl class="rows">
+        <div><dt>入 · 出 · 入出</dt><dd>出 = 先快后慢。入 = 先慢后快。入出 = 两头慢，中间快。</dd></div>
+        <div><dt>曲线种类</dt><dd>线性、正弦、二次、三次、四次、五次、指数、圆、回弹、弹性、弹跳。</dd></div>
+        <div><dt>自定义曲线</dt><dd>三次贝塞尔，拖两个控制点。数值也能直接填。</dd></div>
+        <div><dt>截取缓动</dt><dd>只用曲线的一段。掐头去尾，速度感不变。</dd></div>
+      </dl>
+      <p class="note fade" style="--d:.3s">X、Y 用不同缓动，判定线走<b>弧线</b>。流速事件不带缓动，其余事件都有。</p>
+    </div>
+    <figure class="diagram fade" style="--d:.2s">
+      <svg viewBox="0 0 560 280" role="img" aria-label="缓动曲线竞速示意">
+        <g stroke="var(--hair)" stroke-width="1">
+          <path d="M40 230 H440 M40 40 H440 M40 40 V230 M440 40 V230" stroke-dasharray="2 6"/>
+        </g>
+        <path d="M40 230 L440 40" fill="none" stroke="var(--ink-2)" stroke-width="1.4" opacity=".55"/>
+        <path d="M40 230 C150 105 300 46 440 40" fill="none" stroke="var(--blue)" stroke-width="1.8" opacity=".65"/>
+        <path d="M40 230 C220 230 260 40 440 40" fill="none" stroke="var(--red)" stroke-width="1.8" opacity=".65"/>
+        <path d="M40 230 C115 60 155 40 190 40 C220 40 235 98 265 98 C295 98 305 40 332 40 C352 40 362 70 382 70 C402 70 408 40 440 40" fill="none" stroke="var(--gold)" stroke-width="1.8" opacity=".65"/>
+        <path id="raceHead" d="M40 30 V240" stroke="var(--hair)" stroke-width="1"/>
+        <circle data-race="linear" r="6" fill="var(--ink-2)"/>
+        <circle data-race="sineOut" r="6" fill="var(--blue)"/>
+        <circle data-race="cubicInOut" r="6" fill="var(--red)"/>
+        <circle data-race="bounceOut" r="6" fill="var(--gold)"/>
+        <g font-family="var(--mono)" font-size="11" letter-spacing="1">
+          <text x="456" y="196" fill="var(--ink-2)">线性</text>
+          <text x="456" y="120" fill="var(--blue)">正弦出</text>
+          <text x="456" y="86" fill="var(--red)">三次入出</text>
+          <text x="456" y="52" fill="var(--gold)">弹跳出</text>
+        </g>
+        <g font-family="var(--mono)" font-size="11" fill="var(--ink-2)" letter-spacing="2">
+          <text x="40" y="262">时间 →</text><text x="392" y="262">数值变化 ↑</text>
+        </g>
+      </svg>
+      <figcaption>四条曲线随滚动竞速：同一起点，不同脾气</figcaption>
+    </figure>
+  </section>
+
+  <!-- 04 格式 · 横向画廊 -->
+  <section class="sec left hsec" id="formats" data-watch>
+    <div class="hpin">
+      <div class="body">
+        <p class="no fade">04 — 格式</p>
+        <h2 data-split><span class="ln"><span>拖进来，</span></span>
+            <span class="ln" style="--d:.1s"><span>导出就能玩</span></span></h2>
+        <p class="lede fade" style="--d:.15s">文件直接拖进页面。音乐、图片也一样。继续下滑，横着看。</p>
+      </div>
+      <div class="htrack" id="htrack">
+        <article class="hpanel fade" style="--d:.2s"><span class="hidx" aria-hidden="true">1</span>
+          <p class="hlab">IMPORT</p><h3>导入</h3>
+          <p><b>.pez / .zip</b> 谱面包、<b>RPE</b> 的 .json、<b>官谱</b> .json（v1 / v3）、<b>PEC</b> 文本。音乐 mp3 / ogg / wav，曲绘图片。</p></article>
+        <article class="hpanel fade" style="--d:.25s"><span class="hidx" aria-hidden="true">2</span>
+          <p class="hlab">EXPORT · 推荐</p><h3>导出 RPE 包</h3>
+          <p>保留事件层、父子线、缓动。包里有 info.yml、谱面、音乐、插图。存的是 .zip，改名 .pez 也行，Phira 直接导入。</p></article>
+        <article class="hpanel fade" style="--d:.3s"><span class="hidx" aria-hidden="true">3</span>
+          <p class="hlab">EXPORT</p><h3>导出官谱包</h3>
+          <p>官方 Phigros 谱面 v3。事件展开成线性片段：多层合并，父线不再跟随，假音符丢弃，缓动切成线性小段。</p></article>
+        <article class="hpanel fade" style="--d:.35s"><span class="hidx" aria-hidden="true">4</span>
+          <p class="hlab">EXPORT</p><h3>只导谱面</h3>
+          <p>RPE JSON 或官谱 JSON，不带音乐和插图。</p></article>
+      </div>
+      <div class="hnotes">
+        <p class="fade" style="--d:.4s">没导入音乐，导出时自动补一段静音。没插图，自动补占位图。包照样能导入。</p>
+        <p class="fade" style="--d:.45s">谱面存在本机浏览器里。重要谱面，<b>导出备份</b>。</p>
       </div>
     </div>
-    <canvas id="demoCv"></canvas>
-    <div class="demo-foot">
-      <button class="dbtn" id="dStart">▶ 开始试玩</button>
-      <button class="dbtn ghost" id="dAuto">自动演示：开</button>
-      <span class="keys"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd> 判定 · 音符到线时按下</span>
+  </section>
+
+  <!-- 05 BPM -->
+  <section class="sec right" id="bpm" data-watch>
+    <div class="body" data-skew>
+      <p class="no fade">05 — BPM 与 offset</p>
+      <h2 data-split><span class="ln"><span>拍子对齐，</span></span>
+          <span class="ln" style="--d:.1s"><span>音画同步</span></span></h2>
+      <dl class="rows">
+        <div><dt>BPM 列表</dt><dd>多段变速。每段写起始拍和 BPM。在播放头附近一键添加变速。</dd></div>
+        <div><dt>offset</dt><dd>偏移，单位毫秒。正数 = 谱面比音乐晚开始。在「谱面信息」里改。</dd></div>
+        <div><dt>延迟校准</dt><dd>画面比声音快，调大。画面比声音慢，调小。蓝牙耳机通常 150–250 毫秒。</dd></div>
+        <div><dt>谱面信息</dt><dd>名称、等级、难度数值、曲师、谱师、画面比例、背景暗度。</dd></div>
+      </dl>
+      <p class="note fade" style="--d:.3s">导入音乐后，时间轴显示<b>波形</b>。声音分析手动开启：重复出现的音色标 A、B、C，人声标 V。开「吸附鼓点」，放键自动贴到最近的鼓点。</p>
     </div>
-  </div>
-</div></section>
+    <figure class="diagram fade" style="--d:.2s">
+      <svg viewBox="0 0 560 200" role="img" aria-label="波形与节拍线示意">
+        <g id="waveBars" fill="var(--ink)" opacity=".75"></g>
+        <g stroke="var(--hair)" stroke-width="1">
+          <path d="M84 24 V150 M174 24 V150 M264 24 V150 M354 24 V150 M444 24 V150"/>
+        </g>
+        <g id="playhead">
+          <path d="M0 16 V158" stroke="var(--red)" stroke-width="2"/>
+          <circle cx="0" cy="16" r="4" fill="var(--red)"/>
+        </g>
+        <g font-family="var(--mono)" font-size="11" fill="var(--ink-2)" letter-spacing="2">
+          <text x="30" y="186">WAVEFORM</text><text x="430" y="186">BPM 202</text>
+        </g>
+      </svg>
+      <figcaption>波形 · 节拍线 · 播放头</figcaption>
+    </figure>
+  </section>
 
-<!-- 04 easing -->
-<section id="easing" class="tint">
-  <span class="float-note fn-bar" data-speed="-.13" data-rot="14" style="right:4%;top:240px;background:var(--pur);opacity:.35"></span>
-  <div class="wrap">
-  <div class="sec-head rv"><div class="sec-tag"><span class="no">04</span>Easing Lab<span class="sec-line"><i style="background:var(--pur)"></i></span></div>
-    <h2>判定线怎么动，<em>缓动说了算</em></h2>
-    <p>编辑器里每个事件都能选缓动，还能画自定义贝塞尔曲线。点下面任意一条，看小球的运动和曲线形状——这就是判定线飞起来的秘密。</p></div>
-
-  <div class="ease-grid">
-    <div class="ease-stage rv">
-      <canvas id="easeCv"></canvas>
-      <div class="ease-track"><div id="easeBall"></div></div>
-      <div class="ease-name" id="easeName">easeOutBack · 回弹 出</div>
+  <!-- 06 预览 -->
+  <section class="sec left" id="preview" data-watch>
+    <div class="body" data-skew>
+      <p class="no fade">06 — 预览与试玩</p>
+      <h2 data-split><span class="ln"><span>写一段，</span></span>
+          <span class="ln" style="--d:.1s"><span>听一段</span></span></h2>
+      <dl class="rows">
+        <div><dt>播放</dt><dd>空格播放 / 暂停。全屏预览。拖音符横向改 X、纵向改时间。</dd></div>
+        <div><dt>试玩模式</dt><dd>勾选后点播放，直接在预览里打。Perfect ±0.08 秒。Tap / Hold 在到达前后 0.16 秒内按下，Drag / Flick 手指在附近即可。分数按 Phigros 规则算，暂停显示成绩，打击音由点按触发。</dd></div>
+        <div><dt>谱面检查</dt><dd>列出流速为负、音符重叠等问题。点条目，跳到对应位置。</dd></div>
+        <div><dt>外观</dt><dd>原版皮肤开关，音符大小可调，明 / 暗主题。</dd></div>
+        <div><dt>手机 / 平板</dt><dd>长按空白处弹菜单。分隔条拖动，调整预览和时间轴的比例。卡顿时选「省电」预设，或降低帧率和清晰度。</dd></div>
+      </dl>
     </div>
-    <div class="ease-list rv">
-      <h3>30+ 条内置缓动</h3>
-      <p>正弦、二次、三次、四次、五次、指数、圆、回弹、弹性、弹跳……每种都有入、出、入出三个方向。找不到想要的？直接拖一条自定义曲线。</p>
-      <div class="ease-btns" id="easeBtns"></div>
-      <ul class="ease-tips">
-        <li><b>回弹 / 弹性</b>：线「弹」到新位置，适合重拍登场</li>
-        <li><b>正弦入出</b>：最柔和，适合长时间的缓慢漂移</li>
-        <li><b>指数出</b>：先快后慢，像被甩出去又稳稳停住</li>
-        <li><b>二次入</b>：越动越快，适合加速冲向高潮</li>
-      </ul>
+  </section>
+
+  <!-- 07 快捷键 -->
+  <section class="sec right" id="keys" data-watch>
+    <div class="body" data-skew>
+      <p class="no fade">07 — 快捷键</p>
+      <h2 data-split><span class="ln"><span>手不离键盘</span></span></h2>
+      <dl class="keys">
+        <div><dt>空格</dt><dd>播放 / 暂停</dd></div>
+        <div><dt>V · H</dt><dd>选择 · 平移工具</dd></div>
+        <div><dt>1 2 3 4</dt><dd>Tap · Hold · Flick · Drag</dd></div>
+        <div><dt>S</dt><dd>切换上 / 下侧</dd></div>
+        <div><dt>Tab</dt><dd>音符 ⇄ 事件</dd></div>
+        <div><dt>← →</dt><dd>按吸附步进（Shift 整拍）</dd></div>
+        <div><dt>Ctrl+Z / Y</dt><dd>撤销 / 重做</dd></div>
+        <div><dt>Ctrl+C / V / X</dt><dd>复制 / 粘贴 / 剪切音符</dd></div>
+        <div><dt>Ctrl+A</dt><dd>全选音符</dd></div>
+        <div><dt>Delete</dt><dd>删除选中</dd></div>
+        <div><dt>预览里拖音符</dt><dd>横向改 X、纵向改时间</dd></div>
+        <div><dt>Alt（拖动时）</dt><dd>临时关闭吸附</dd></div>
+        <div><dt>Shift（拖圆点）</dt><dd>数值精调</dd></div>
+      </dl>
     </div>
-  </div>
-</div></section>
+  </section>
 
-<!-- 05 workflow -->
-<section id="flow">
-  <div class="wrap">
-  <div class="sec-head rv"><div class="sec-tag"><span class="no">05</span>Workflow<span class="sec-line"><i style="background:var(--grn)"></i></span></div>
-    <h2>从一首歌，<em>到一张谱</em></h2>
-    <p>五步走完一张谱。继续向下滑动，看音符逐个点亮每一步——这正是你在编辑器里推进谱面的顺序。</p></div>
-  <div class="flow rv" id="flowBox">
-    <div class="flow-rail"><div id="flowFill"></div><div id="flowNote"></div></div>
-    <div class="flow-grid">
-      <div class="step"><div class="no">01</div><h3>导入音乐</h3>
-        <p>把音乐、曲绘拖进页面，填好 BPM 和偏移，波形自动生成。偏移对不准，后面所有音符都会差一口气。</p>
-        <p class="tip"><b>技巧</b> · 先只听前几拍数拍子，确认 BPM 再动手。</p></div>
-      <div class="step"><div class="no">02</div><h3>分析声音</h3>
-        <p>一键标记重复音色和人声，拍点位置一目了然。鼓点、旋律、人声分别落在哪，分析结果都标好了。</p>
-        <p class="tip"><b>技巧</b> · 人声段适合放 Drag 和 Hold，鼓点段适合 Tap。</p></div>
-      <div class="step"><div class="no">03</div><h3>摆音符</h3>
-        <p>在时间轴上放 Tap / Hold / Flick / Drag，吸附到拍和标记。先摆骨架，再补装饰音。</p>
-        <p class="tip"><b>技巧</b> · 按住 Alt 可以临时关闭吸附，微调位置。</p></div>
-      <div class="step"><div class="no">04</div><h3>编事件</h3>
-        <p>让判定线移动、旋转、变速，配上缓动曲线做演出。事件服务于音乐，别让玩家看不清音符。</p>
-        <p class="tip"><b>技巧</b> · 大动作留给副歌，主歌保持克制。</p></div>
-      <div class="step"><div class="no">05</div><h3>试玩导出</h3>
-        <p>试玩检查手感，谱面检查排错，导出 .pez 进 Phira。自己能全连，再发给朋友打。</p>
-        <p class="tip"><b>技巧</b> · 导出前跑一遍谱面检查，清掉负流速警告。</p></div>
+  <div class="ticker rev" aria-hidden="true"><div class="track" id="tick2"></div></div>
+
+  <!-- ending -->
+  <section class="end" id="end" data-watch>
+    <h2 class="knot" data-split>
+      <span class="ln"><span>线备好了，</span></span>
+      <span class="ln" style="--d:.12s"><span>开始<span class="red">写谱</span>。</span></span>
+    </h2>
+    <p class="fade" style="--d:.25s">打开就能写。写完导出，Phira 直接导入。</p>
+    <div class="cta-row fade" style="--d:.35s;justify-content:center">
+      <a class="open-link solid" id="endCta" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener">打开编辑器 <span class="arr">↗</span></a>
     </div>
-  </div>
-</div></section>
-
-<!-- 06 formats -->
-<section id="formats" class="tint">
-  <span class="float-note fn-bar" data-speed=".13" data-rot="-11" style="left:3%;top:300px;background:var(--blu);opacity:.3"></span>
-  <div class="wrap">
-  <div class="sec-head rv"><div class="sec-tag"><span class="no">06</span>Import / Export<span class="sec-line"><i style="background:var(--blu)"></i></span></div>
-    <h2>主流格式，<em>来去自如</em></h2>
-    <p>别人的谱能导进来改，自己的谱能导出去玩。文件拖进页面即可自动识别格式，不用先选类型。</p></div>
-  <div class="fmt-grid">
-    <article class="fmt rv"><span class="ext" style="color:var(--yel);border-color:rgba(240,165,0,.55)">.pez / .zip · 推荐</span>
-      <h3>Phira 谱面包（RPE）</h3><p>完整保留事件层、父子判定线和缓动曲线。导出即是成品，Phira 直接导入游玩。</p>
-      <ul><li><b>无损</b>：再导回编辑器，什么都不会丢</li>
-      <li><b>自带资源</b>：音乐、曲绘、info.yml 一起打包</li>
-      <li><b>分享方便</b>：一个文件发给朋友就能打</li></ul></article>
-    <article class="fmt rv"><span class="ext" style="color:var(--blu);border-color:rgba(43,127,255,.5)">官方 v3</span>
-      <h3>官谱格式</h3><p>导出为 Phigros 官方谱面格式，兼容官谱工具链。</p>
-      <ul><li><b>事件展开</b>：分层事件合并为线性片段</li>
-      <li><b>兼容优先</b>：给只认官谱格式的工具用</li>
-      <li><b>注意</b>：父子线等高级演出可能被简化</li></ul></article>
-    <article class="fmt rv"><span class="ext" style="color:var(--pnk);border-color:rgba(255,71,105,.5)">.json / .pec</span>
-      <h3>RPE JSON · PEC</h3><p>只导谱面本体，或导入 PEC 老谱继续编辑。</p>
-      <ul><li><b>JSON</b>：谱面本体，适合自己写脚本处理</li>
-      <li><b>PEC 导入</b>：老谱拖进来就能接着改</li>
-      <li><b>自动识别</b>：拖入时不用手动选格式</li></ul></article>
-  </div>
-  <div class="pack rv"><b>.pez 包里有什么</b>
-    <span>info.yml · 谱面信息</span><span>chart.json · 谱面本体</span><span>music.ogg · 音乐</span><span>illustration.png · 曲绘</span>
-  </div>
-
-  <h3 class="sub-h rv">快捷键<span>SHORTCUTS</span></h3>
-  <div class="sc-grid rv">
-    <div class="sc"><kbd>空格</kbd><span>播放 / 暂停<small>从当前播放头位置开始</small></span></div>
-    <div class="sc"><kbd>1–4</kbd><span>切换音符<small>Tap / Hold / Flick / Drag</small></span></div>
-    <div class="sc"><kbd>V</kbd><span>选择工具<small>框选、移动已有音符</small></span></div>
-    <div class="sc"><kbd>H</kbd><span>平移工具<small>拖动时间轴视图</small></span></div>
-    <div class="sc"><kbd>S</kbd><span>切换上 / 下侧<small>决定音符从哪侧落下</small></span></div>
-    <div class="sc"><kbd>Alt</kbd><span>临时关闭吸附<small>按住时自由摆放</small></span></div>
-    <div class="sc"><kbd>Ctrl+Z</kbd><span>撤销<small>改错了随时退回</small></span></div>
-    <div class="sc"><kbd>Ctrl+Y</kbd><span>重做<small>撤销过头了再回来</small></span></div>
-    <div class="sc"><kbd>Home</kbd><span>回到开头<small>播放头跳回第 0 拍</small></span></div>
-    <div class="sc"><kbd>滚轮</kbd><span>平移时间轴<small>配合缩放看清每一拍</small></span></div>
-    <div class="sc"><kbd>长按</kbd><span>触屏菜单<small>复制 / 粘贴 / 删除</small></span></div>
-    <div class="sc"><kbd>拖入</kbd><span>导入文件<small>音乐、曲绘、谱面都行</small></span></div>
-  </div>
-</div></section>
-
-<!-- 07 faq -->
-<section id="faq">
-  <div class="wrap">
-  <div class="sec-head rv"><div class="sec-tag"><span class="no">07</span>FAQ<span class="sec-line"><i style="background:var(--yel)"></i></span></div>
-    <h2>第一次写谱，<em>先看这几问</em></h2></div>
-  <div class="faq rv">
-    <details><summary><span class="qn">Q1</span>需要安装什么吗？<span class="plus">+</span></summary>
-      <p class="ans">不需要。Phira Editor 是<b>单个 HTML 文件</b>，用浏览器打开就能写。电脑、iPad、手机都可以，触屏操作做了专门优化，大按钮、防误触缩放都有。</p></details>
-    <details><summary><span class="qn">Q2</span>写好的谱怎么进 Phira 玩？<span class="plus">+</span></summary>
-      <p class="ans">导出 <b>.pez 谱面包</b>，在 Phira 里导入即可。谱面包里已经带好 info.yml、音乐和曲绘，不用自己再拼文件。导出前建议先跑一遍<b>谱面检查</b>，把负流速之类的问题清掉。</p></details>
-    <details><summary><span class="qn">Q3</span>别人的谱能导进来改吗？<span class="plus">+</span></summary>
-      <p class="ans">可以。把 <b>.pez / .zip 谱面包、RPE JSON 或 PEC 文件</b>直接拖进页面，编辑器会自动识别格式并打开。改完再导出，就是你自己的版本。</p></details>
-    <details><summary><span class="qn">Q4</span>BPM 和偏移怎么定？<span class="plus">+</span></summary>
-      <p class="ans">先填歌曲的 <b>BPM</b>（每分钟拍数），再调<b>偏移</b>让第一拍和音乐的第一个重音对齐。对不准的话，后面所有音符都会整体差一口气。拿不准时可以用<b>声音分析</b>看标记位置，帮你判断拍点落在哪。</p></details>
-    <details><summary><span class="qn">Q5</span>音符总是对不上拍，怎么办？<span class="plus">+</span></summary>
-      <p class="ans">先开<b>声音分析</b>：重复音色会被标成 A、B、C，人声标成 V。选中音符后一键吸附到最近的标记，位置就准了。如果整段都偏，多半是偏移没调好，回到 Q4。</p></details>
-    <details><summary><span class="qn">Q6</span>流速写成负数会怎样？<span class="plus">+</span></summary>
-      <p class="ans">音符会<b>倒着飞</b>，谱面基本没法打。编辑器的谱面检查能自动查出负流速，点一下跳到出错位置，还能<b>一键修正</b>。想要「音符停住」的演出效果，把流速降到接近 0 就好，别越过 0。</p></details>
-    <details><summary><span class="qn">Q7</span>判定线转得太花，玩家看不清怎么办？<span class="plus">+</span></summary>
-      <p class="ans">原则是<b>事件服务于音乐</b>：大动作留给副歌和高潮，主歌保持克制。写完用<b>试玩模式</b>自己打一遍——你自己都看不清的地方，玩家只会更看不清，回去把那段事件收一收。</p></details>
-  </div>
-</div></section>
-
-<div class="final"><div class="wrap">
-  <div class="final-panel rv">
-    <div class="grid-bg"></div><div class="jline" id="finalLine"></div>
-    <span class="float-note fn-bar" data-speed=".1" data-rot="-12" style="left:12%;top:70px;background:var(--blu)"></span>
-    <span class="float-note fn-dot" data-speed="-.08" data-rot="0" style="right:14%;top:110px;background:var(--yel)"></span>
-    <span class="float-note fn-bar" data-speed=".14" data-rot="9" style="right:20%;bottom:80px;background:var(--pnk)"></span>
-    <div class="final-in">
-      <h2>下一张谱，<br>从<em>一条判定线</em>开始</h2>
-      <p>不用安装，不用注册。打开页面，拖进你喜欢的歌，开始写。</p>
-      <div class="hero-btns">
-        <a class="btn btn-k" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener">打开 Phira Editor ↗</a>
-        <a class="btn btn-g" href="#demo">再打一遍演示</a>
-      </div>
-    </div>
-  </div>
-</div></div>
+    <p class="url fade" style="--d:.45s">lby903.github.io/phira-editor/17-phira-editor-local.html</p>
+    <button class="top fade" style="--d:.55s" id="toTop" type="button">回到开头 ↑</button>
+    <p class="sig fade" style="--d:.65s">LIN · 2026</p>
+  </section>
 </main>
 
-<footer><div class="wrap foot-in">
-  <span>Phira Editor · 谱面编辑器</span><span>为 Phigros / Phira 谱师而作</span>
-  <span class="r">TAP · HOLD · FLICK · DRAG</span>
-</div></footer>
-
 <script>
-document.documentElement.classList.add('js');
-var $=function(s){return document.querySelector(s)},$$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
-var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-var NOTE_COLS=['#2b7fff','#f0a500','#ff4769','#0da678','#8b5cf6'];
+(function(){
+  "use strict";
+  var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var root = document.documentElement;
+  if(!reduced){ root.classList.add("scrub"); root.classList.add("h-on"); }
 
-/* reveal */
-var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}})},{threshold:.1});
-$$('.rv').forEach(function(el,i){el.style.transitionDelay=(i%4)*60+'ms';io.observe(el)});
+  function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+  function lerp(a,b,t){ return a+(b-a)*t; }
+  function sstep(a,b,v){ var t=clamp((v-a)/(b-a),0,1); return t*t*(3-2*t); }
+  function bump(p,a,b,c,d){ return sstep(a,b,p)*(1-sstep(c,d,p)); }
 
-/* counters */
-var cio=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;cio.unobserve(e.target);
-  var end=+e.target.dataset.count,t0=performance.now();
-  (function tick(t){var p=Math.min(1,(t-t0)/1100);e.target.textContent=Math.round(end*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(tick);})(t0);
-})},{threshold:.5});
-$$('[data-count]').forEach(function(el){cio.observe(el)});
+  /* ---------- split titles into chars (ink-bleed scrub) ---------- */
+  document.querySelectorAll("[data-split]").forEach(function(h){
+    var idx = 0;
+    (function walk(node){
+      [].slice.call(node.childNodes).forEach(function(n){
+        if(n.nodeType === 3){
+          if(!n.textContent.trim()){ node.removeChild(n); return; }
+          var frag = document.createDocumentFragment();
+          n.textContent.split("").forEach(function(c){
+            if(c === " "){ frag.appendChild(document.createTextNode(" ")); return; }
+            var s = document.createElement("span");
+            s.className = "ch"; s.textContent = c;
+            s.setAttribute("data-i", idx++);
+            frag.appendChild(s);
+          });
+          node.replaceChild(frag, n);
+        } else if(n.nodeType === 1) walk(n);
+      });
+    })(h);
+  });
 
-/* marquee (offset driven in main loop, speed follows scroll) */
-var mqHalf=0;
-(function(){var words=[['TAP','b'],['HOLD',''],['FLICK','p'],['DRAG','y'],['判定线','solid'],['EASING',''],['事件层','solid'],['PHIRA','y']];
-  var html='';for(var r=0;r<2;r++)words.forEach(function(w){html+='<span class="'+w[1]+'">'+w[0]+'</span><span class="star">✦</span>';});
-  $('#mq').innerHTML=html;
-  requestAnimationFrame(function(){mqHalf=$('#mq').scrollWidth/2;});
-})();
+  /* ---------- stagger rows ---------- */
+  document.querySelectorAll(".rows,.keys").forEach(function(dl){
+    dl.classList.add("stag");
+    [].slice.call(dl.children).forEach(function(row,i){ row.setAttribute("data-i", i); });
+  });
 
-/* mock wave + lanes */
-var waveBars=[];
-(function(){var w=$('#mockWave'),h='';
-  for(var i=0;i<72;i++){var v=24+Math.abs(Math.sin(i*.55))*64+Math.random()*16;h+='<i style="height:'+v+'%"></i>';}
-  w.innerHTML=h;waveBars=$$('#mockWave i');
-  var cols={note:['#2b7fff','#f0a500','#ff4769'],move:['#2b7fff'],rot:['#8b5cf6'],spd:['#0da678']};
-  $$('[data-lane]').forEach(function(tr){var c=cols[tr.dataset.lane]||cols.note,x=1,out='';
-    while(x<94){var len=4+Math.random()*13;out+='<span class="blk" style="left:'+x+'%;width:'+len+'%;background:'+c[Math.floor(Math.random()*c.length)]+';opacity:.8"></span>';x+=len+2+Math.random()*7;}
-    tr.innerHTML=out;});
-})();
+  /* ---------- tickers (scroll-driven, no idle motion) ---------- */
+  var tickHTML = "", words = ["<b>TAP</b>","<b>HOLD</b>","<b>FLICK</b>","<b>DRAG</b>",
+    "29 条缓动","RPE / 官谱 / PEC",".PEZ 导出","父子判定线","多层事件","吸附鼓点","试玩模式","BPM 变速"];
+  for(var r=0;r<4;r++) words.forEach(function(w){ tickHTML += "<span>"+w+" —</span>"; });
+  var tick1=document.getElementById("tick1"), tick2=document.getElementById("tick2");
+  tick1.innerHTML = tickHTML; tick2.innerHTML = tickHTML;
 
-/* ---------- scroll chart rail: one note per section ---------- */
-var SECTIONS=[['features','功能'],['notes','音符与事件'],['demo','试玩'],['easing','缓动'],['flow','流程'],['formats','格式'],['faq','问答']];
-var rail=$('#rail'),railNotes=[];
-SECTIONS.forEach(function(s,i){
-  var b=document.createElement('button');b.className='rail-note';
-  b.style.background=NOTE_COLS[i%NOTE_COLS.length];
-  b.setAttribute('aria-label','跳到'+s[1]);
-  b.innerHTML='<span class="rl">'+s[1]+'</span>';
-  b.addEventListener('click',function(){document.getElementById(s[0]).scrollIntoView({behavior:reduced?'auto':'smooth'});});
-  rail.appendChild(b);
-  railNotes.push({el:b,sec:document.getElementById(s[0])});
-});
+  /* ---------- waveform bars ---------- */
+  var waveG = document.getElementById("waveBars"), bars = [];
+  [44,76,32,100,56,24,84,40,108,52,20,72,36,92,48,28,80,60,104,32,68,40,88,44,24,72,36]
+  .forEach(function(h,i){
+    var rect = document.createElementNS("http://www.w3.org/2000/svg","rect");
+    rect.setAttribute("x", 30+i*18); rect.setAttribute("y", 100-h/2);
+    rect.setAttribute("width", 5); rect.setAttribute("height", h);
+    rect.style.transformBox = "fill-box"; rect.style.transformOrigin = "center";
+    waveG.appendChild(rect); bars.push(rect);
+  });
 
-/* ---------- canvases ---------- */
-function fit(cv){var r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);
-  var w=Math.max(2,Math.round(r.width*d)),h=Math.max(2,Math.round(r.height*d));
-  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
-  var ctx=cv.getContext('2d');ctx.setTransform(d,0,0,d,0,0);return{ctx:ctx,w:r.width,h:r.height};}
-function visible(cv){var r=cv.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight;}
-function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
-  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+  /* ---------- giant chapter numerals ---------- */
+  document.querySelectorAll(".sec").forEach(function(sec){
+    var no = sec.querySelector(".no");
+    if(!no) return;
+    var g = document.createElement("div");
+    g.className = "ghost-num"; g.setAttribute("aria-hidden","true");
+    g.textContent = no.textContent.trim().slice(0,2);
+    (sec.querySelector(".hpin") || sec).appendChild(g);
+  });
 
-/* ---------- hero chart: chart time = time + scroll ---------- */
-var heroCv=$('#heroCv');
-var HERO_PAT=[[.16,'tap'],[.34,'hold'],[.55,'drag'],[.72,'flick'],[.86,'tap'],[.62,'tap'],[.42,'drag'],[.24,'flick'],
-              [.44,'tap'],[.66,'hold'],[.84,'drag'],[.58,'tap'],[.36,'flick'],[.18,'tap'],[.5,'drag'],[.74,'tap']];
-var BEAT_MS=60000/172,lastCombo=-1,lastScore=-1,lastBeat='';
-function drawHero(now,scrollY,vel){
-  if(!visible(heroCv))return;
-  var f=fit(heroCv),ctx=f.ctx,W=f.w,H=f.h;ctx.clearRect(0,0,W,H);
-  /* faint grid */
-  ctx.strokeStyle='rgba(17,17,20,.045)';ctx.lineWidth=1;
-  for(var gx=0;gx<W;gx+=44){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H);ctx.stroke();}
-  for(var gy=0;gy<H;gy+=44){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke();}
-  /* chart clock: scrolling fast-forwards / rewinds the chart */
-  var t=now*(reduced?.12:.32)+scrollY*2.1;
-  var ang=Math.sin(t/3000)*.11+Math.max(-.06,Math.min(.06,vel*.00004));
-  var lineY=H*.68,approach=1500;
-  /* ghost line */
-  ctx.save();ctx.translate(W/2,H*.3);ctx.rotate(Math.sin(t/3800+2)*.15);
-  ctx.fillStyle='rgba(17,17,20,.14)';ctx.fillRect(-W/2,-1,W,2);ctx.restore();
-  /* notes from looping pattern */
-  var cycle=HERO_PAT.length*BEAT_MS/2;
-  var base=Math.floor(t/cycle)*cycle;
-  for(var cyc=-1;cyc<=1;cyc++){
-    for(var i=0;i<HERO_PAT.length;i++){
-      var hitT=base+cyc*cycle+i*BEAT_MS/2;
-      var dt=hitT-t;if(dt>approach||dt<-260)continue;
-      var p=HERO_PAT[i],prog=1-dt/approach;
-      var x=p[0]*W,ty=lineY+Math.tan(ang)*(x-W/2);
-      var y=-46+(ty+46)*prog;
-      var col=p[1]==='flick'?'#ff4769':p[1]==='drag'?'#f0a500':'#2b7fff';
-      ctx.save();ctx.translate(x,y);ctx.rotate(ang);
-      ctx.globalAlpha=dt<0?Math.max(0,1+dt/260):Math.min(1,prog*4);
-      ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=14;
-      if(p[1]==='drag'){ctx.beginPath();ctx.arc(0,0,15,0,7);ctx.fill();
-        ctx.fillStyle='rgba(255,255,255,.92)';ctx.beginPath();ctx.arc(0,0,6,0,7);ctx.fill();}
-      else if(p[1]==='hold'){var hh=104,g=ctx.createLinearGradient(0,-hh,0,0);
-        g.addColorStop(0,'rgba(43,127,255,.14)');g.addColorStop(1,'#2b7fff');ctx.fillStyle=g;
-        rr(ctx,-19,-hh,38,hh+6,7);ctx.fill();ctx.fillStyle='#fff';rr(ctx,-19,-3.5,38,7,3.5);ctx.fill();}
-      else{rr(ctx,-33,-5.5,66,11,5.5);ctx.fill();
-        ctx.fillStyle='rgba(255,255,255,.88)';rr(ctx,-22,-2,44,4,2);ctx.fill();
-        if(p[1]==='flick'){ctx.strokeStyle='#ff4769';ctx.lineWidth=3;ctx.shadowBlur=0;ctx.beginPath();
-          ctx.moveTo(-8,-14);ctx.lineTo(0,-22);ctx.lineTo(8,-14);ctx.stroke();}}
+  /* ---------- section registry for scrubbing ---------- */
+  var sections = [].slice.call(document.querySelectorAll("[data-watch]")).map(function(el){
+    return {
+      el: el, id: el.id, top: 0, height: 1,
+      title: el.querySelector("h1,h2"),
+      ghost: el.querySelector(".ghost-num"),
+      chars: [].slice.call(el.querySelectorAll(".ch")).map(function(c){
+        return {el:c, i:+c.getAttribute("data-i"), last:-1}; }),
+      fades: [].slice.call(el.querySelectorAll(".fade")).map(function(f){
+        var d = parseFloat((f.getAttribute("style")||"").match(/--d:\s*([\d.]+)s/)?.[1] || 0);
+        return {el:f, d:d, last:-1}; }),
+      rows: [].slice.call(el.querySelectorAll(".stag > div")).map(function(row){
+        return {el:row, i:+row.getAttribute("data-i"), last:-1, ty:0}; })
+    };
+  });
+  var secById = {}; sections.forEach(function(s){ secById[s.id]=s; });
+  var counts = [].slice.call(document.querySelectorAll("[data-count]")).map(function(el){
+    return {el:el, end:+el.getAttribute("data-count"), last:-1}; });
+  if(reduced) counts.forEach(function(c){ c.el.textContent = c.end; });
+
+  /* ---------- canvas stage ---------- */
+  var canvas = document.getElementById("thread"), ctx = canvas.getContext("2d");
+  var W=0,H=0,docH=1;
+  var ANCHORS=[[.00,.50],[.08,.82],[.20,.14],[.34,.86],[.48,.14],[.60,.86],[.72,.14],[.84,.86],[1.00,.50]];
+  function spineX(p){
+    for(var i=1;i<ANCHORS.length;i++){
+      if(p<=ANCHORS[i][0]){
+        var a=ANCHORS[i-1],b=ANCHORS[i],t=(p-a[0])/(b[0]-a[0]);
+        t=t*t*(3-2*t);
+        return (a[1]+(b[1]-a[1])*t)*W;
+      }
+    }
+    return ANCHORS[ANCHORS.length-1][1]*W;
+  }
+  var N=110, pts=[];
+  for(var i=0;i<N;i++) pts.push({x:0,y:0,vx:0,vy:0});
+  var pctEl=document.getElementById("pct");
+  var endCta=document.getElementById("endCta");
+  var C={ink:"#1c1b17",red:"#bc3a26",hair:"#c9c4b6",blue:"#3d5a80",gold:"#a87b24",ink2:"#5c594f"};
+  var darkMQ = matchMedia("(prefers-color-scheme: dark)");
+  function readColors(){
+    var cs=getComputedStyle(root);
+    ["ink","red","hair","blue","gold"].forEach(function(k){
+      var v=cs.getPropertyValue("--"+k).trim(); if(v) C[k]=v; });
+    var v2=cs.getPropertyValue("--ink-2").trim(); if(v2) C.ink2=v2;
+  }
+  /* colour field stops: ink / cinnabar tint per chapter */
+  var FIELD_LIGHT=["#edeae3","#eae1d2","#e3e7e0","#ece2d5","#e5e4da","#eae0d2","#ede7db"];
+  var FIELD_DARK =["#161512","#1b1712","#13181a","#1b1511","#15171b","#1b1610","#171512"];
+  function hexRgb(h){ return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]; }
+  var fieldStops=(darkMQ.matches?FIELD_DARK:FIELD_LIGHT).map(hexRgb), lastBg="";
+  darkMQ.addEventListener("change",function(){
+    readColors(); fieldStops=(darkMQ.matches?FIELD_DARK:FIELD_LIGHT).map(hexRgb); lastBg="";
+  });
+  function fieldColor(p){
+    var x=p*(fieldStops.length-1), i=Math.min(Math.floor(x),fieldStops.length-2), t=x-i;
+    var a=fieldStops[i],b=fieldStops[i+1];
+    return "rgb("+Math.round(lerp(a[0],b[0],t))+","+Math.round(lerp(a[1],b[1],t))+","+Math.round(lerp(a[2],b[2],t))+")";
+  }
+
+
+  /* ---------- scroll state (inertia) ---------- */
+  var targetY=scrollY, smoothY=scrollY, lastSmooth=scrollY, vel=0;
+  addEventListener("scroll",function(){ targetY=scrollY; },{passive:true});
+
+  var ghost=document.getElementById("ghost"), progress=document.getElementById("progress"),
+      cue=document.getElementById("cue"),
+      skewEls=[].slice.call(document.querySelectorAll("[data-skew]")),
+      htrack=document.getElementById("htrack"), trackW=0, tickHalf1=1, tickHalf2=1, lastPct=-1,
+      hpin=document.querySelector(".hpin"), hpinH=0, pinFix=0;
+
+  function measure(){
+    var DPR=Math.min(devicePixelRatio||1, innerWidth<720?1.5:1.75);
+    W=innerWidth; H=innerHeight;
+    canvas.width=W*DPR; canvas.height=H*DPR;
+    canvas.style.width=W+"px"; canvas.style.height=H+"px";
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    docH=Math.max(document.documentElement.scrollHeight-H,1);
+    sections.forEach(function(s){
+      var r=s.el.getBoundingClientRect();
+      s.top=r.top+scrollY; s.height=s.el.offsetHeight;
+    });
+    if(htrack) trackW=htrack.scrollWidth;
+    if(hpin) hpinH=hpin.offsetHeight;
+    tickHalf1=Math.max(tick1.scrollWidth/2,1);
+    tickHalf2=Math.max(tick2.scrollWidth/2,1);
+  }
+
+  /* ---------- diagram refs ---------- */
+  var ev1=document.getElementById("evLine1"), ev2=document.getElementById("evLine2"),
+      evPivot=document.getElementById("evPivot"), evRead=document.getElementById("evReadout"), evLastRead=0;
+  var raceDots=[].slice.call(document.querySelectorAll("[data-race]")),
+      raceHead=document.getElementById("raceHead");
+  var EASE={
+    linear:function(t){return t;},
+    sineOut:function(t){return Math.sin(t*Math.PI/2);},
+    cubicInOut:function(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;},
+    bounceOut:function(t){ var n=7.5625,d=2.75;
+      if(t<1/d)return n*t*t;
+      if(t<2/d)return n*(t-=1.5/d)*t+.75;
+      if(t<2.5/d)return n*(t-=2.25/d)*t+.9375;
+      return n*(t-=2.625/d)*t+.984375; }
+  };
+  var playhead=document.getElementById("playhead");
+  var keyRows=secById.keys ? secById.keys.rows : [];
+
+  /* ---------- per-frame scrub of DOM ---------- */
+  function scrubDom(pDoc){
+    sections.forEach(function(s){
+      var top=s.top-smoothY, bottom=top+s.height;
+      if(bottom<-H*0.6 || top>H*1.6) return;
+      var e=clamp((H*0.94-top)/(H*0.62),0,1);
+      var pr=clamp((H-top)/(H+s.height),0,1);           /* through-progress */
+      var centre=(top+s.height/2-H/2)/H;
+
+      /* stagger spans are normalised so e=1 (or hero at rest) is fully clear:
+         no char, fade or row is left half-revealed when scrolling stops */
+      var charSpan=s.chars.length>1?Math.min(0.45,(s.chars.length-1)*0.04):0;
+      var heroBleed=s.id==="top"?clamp(smoothY/(H*0.85),0,1):0;
+      s.chars.forEach(function(c){
+        var start=s.chars.length>1?charSpan*c.i/(s.chars.length-1):0;
+        var t=s.id==="top"
+          ? 1-clamp((heroBleed-start)/(1-charSpan),0,1)
+          : clamp((e-start)/(1-charSpan),0,1);
+        if(Math.abs(t-c.last)<0.002) return; c.last=t;
+        c.el.style.opacity=t.toFixed(3);
+        c.el.style.transform="translateY("+((1-t)*0.55).toFixed(3)+"em) scale("+
+          (1+(1-t)*0.2).toFixed(3)+") rotate("+((1-t)*4).toFixed(2)+"deg)";
+        c.el.style.filter=(t<=0.001||t>=0.999)?"none":"blur("+((1-t)*7).toFixed(1)+"px)";
+      });
+      s.fades.forEach(function(f){
+        var fd=f.d*0.45;
+        var t=clamp((e-fd)/(1-fd),0,1);
+        if(Math.abs(t-f.last)<0.002) return; f.last=t;
+        f.el.style.opacity=t.toFixed(3);
+        f.el.style.transform="translateY("+((1-t)*26).toFixed(1)+"px)";
+      });
+      var rowSpan=s.rows.length>1?Math.min(0.5,(s.rows.length-1)*0.04):0;
+      s.rows.forEach(function(row){
+        var rStart=s.rows.length>1?rowSpan*row.i/(s.rows.length-1):0;
+        var t=clamp((e-rStart)/(1-rowSpan),0,1);
+        row.ty=(1-t)*24;
+        if(Math.abs(t-row.last)<0.002 && s.id!=="keys") return; row.last=t;
+        row.el.style.opacity=t.toFixed(3);
+        if(s.id!=="keys")
+          row.el.style.transform="translateY("+row.ty.toFixed(1)+"px)";
+      });
+
+      /* camera: title scale-through */
+      if(s.title && s.id!=="formats"){
+        if(s.id==="top"){
+          var hp=clamp(smoothY/(H*0.9),0,1);
+          s.title.style.transform="translateY("+(-hp*54).toFixed(1)+"px) scale("+(1+hp*0.3).toFixed(3)+")";
+          s.title.style.opacity=(1-hp*0.78).toFixed(3);
+        } else if(centre<0){
+          var q=Math.min(-centre,1.2);
+          s.title.style.transform="translateY("+(centre*34).toFixed(1)+"px) scale("+(1+q*0.17).toFixed(3)+")";
+          s.title.style.opacity=(1-Math.min(q,1)*0.48).toFixed(3);
+        } else {
+          s.title.style.transform="translateY("+(centre*20).toFixed(1)+"px) scale("+
+            (1-Math.min(centre,1)*0.055).toFixed(3)+")";
+          s.title.style.opacity="1";
+        }
+      }
+      if(s.ghost){
+        var near=1-Math.min(Math.abs(centre),1);
+        s.ghost.style.transform="translateY("+(-centre*70).toFixed(1)+"px) scale("+(1+near*0.09).toFixed(3)+")";
+        s.ghost.style.opacity=(0.16+near*0.4).toFixed(3);
+      }
+
+      /* diagrams: all driven by through-progress */
+      if(top<H && bottom>0){
+        if(s.id==="lines"){
+          var ang=pr*Math.PI*3.1;
+          var rot=Math.sin(ang)*17, mx=Math.sin(ang*0.62)*34,
+              my=Math.cos(ang*0.8)*15, alpha=.5+.5*(0.5+0.5*Math.sin(ang*1.3));
+          ev1.setAttribute("transform","translate("+mx.toFixed(1)+" "+my.toFixed(1)+
+            ") rotate("+rot.toFixed(2)+" 280 150)");
+          ev1.setAttribute("opacity",alpha.toFixed(2));
+          ev2.setAttribute("transform","translate("+(-mx*.7).toFixed(1)+" "+(-my*.6).toFixed(1)+
+            ") rotate("+(Math.sin(ang*.74+1.4)*-12).toFixed(2)+" 280 190)");
+          ev2.setAttribute("opacity",(.45+.4*(0.5+0.5*Math.cos(ang))).toFixed(2));
+          evPivot.setAttribute("cx",280+mx); evPivot.setAttribute("cy",150+my);
+          var now=performance.now();
+          if(now-evLastRead>90){ evLastRead=now;
+            evRead.textContent="ROTATE "+rot.toFixed(1)+"° · X "+Math.round(mx*4)+
+              " · Y "+Math.round(-my*4)+" · ALPHA "+Math.round(alpha*255); }
+        }
+        if(s.id==="easing"){
+          var rp=clamp((pr-0.12)/0.62,0,1);
+          raceHead.setAttribute("transform","translate("+(400*rp).toFixed(1)+" 0)");
+          raceDots.forEach(function(dot){
+            var ev=EASE[dot.getAttribute("data-race")](rp);
+            dot.setAttribute("cx",(40+400*rp).toFixed(1));
+            dot.setAttribute("cy",(230-190*ev).toFixed(1));
+            dot.setAttribute("r", rp>=1?8:6);
+          });
+        }
+        if(s.id==="bpm"){
+          bars.forEach(function(b,i){
+            b.style.transform="scaleY("+(1+0.34*Math.sin(pr*44-i*0.55)).toFixed(3)+")";
+          });
+          playhead.setAttribute("transform","translate("+(30+pr*480).toFixed(1)+" 0)");
+        }
+        if(s.id==="keys"){
+          var active=Math.floor(pr*keyRows.length);
+          keyRows.forEach(function(row,i){
+            var on=i===active;
+            row.el.classList.toggle("sweep",on);
+            row.el.style.transform="translate("+(on?9:0)+"px,"+row.ty.toFixed(1)+"px)";
+          });
+        }
+        if(s.id==="formats" && htrack){
+          var gp=clamp((smoothY-s.top)/Math.max(s.height-H,1),0,1);
+          var shift=Math.max(trackW-W+W*0.08,0);
+          var sk=clamp(vel*0.05,-2.4,2.4);
+          htrack.style.transform="translateX("+(-gp*shift).toFixed(1)+"px) skewX("+(-sk).toFixed(3)+"deg)";
+          if(s.title) s.title.style.transform="translateX("+(-gp*36).toFixed(1)+"px)";
+        }
+      }
+    });
+
+    /* hero extras */
+    var hp2=clamp(smoothY/(H*0.85),0,1);
+    if(ghost) ghost.style.transform="translateY("+(smoothY*.16)+"px) rotate("+(smoothY*.018)+"deg) scale("+(1+hp2*.22)+")";
+    if(cue) cue.style.opacity=(1-clamp(smoothY/260,0,1)).toFixed(3);
+    counts.forEach(function(c){
+      if(c.end!==c.last){ c.last=c.end; c.el.textContent=c.end; }
+    });
+    /* tickers + skew + progress + percent */
+    tick1.style.transform="translateX("+(-((smoothY*0.45)%tickHalf1)).toFixed(1)+"px)";
+    tick2.style.transform="translateX("+(-tickHalf2+((smoothY*0.45)%tickHalf2)).toFixed(1)+"px)";
+    var sk2=clamp(vel*0.028,-1.1,1.1);
+    skewEls.forEach(function(el){ el.style.transform="skewY("+(-sk2).toFixed(3)+"deg)"; });
+    progress.style.transform="scaleX("+pDoc.toFixed(4)+")";
+    var pct=Math.round(pDoc*100);
+    if(pct!==lastPct){ lastPct=pct; pctEl.textContent=(pct<10?"0":"")+pct; }
+    var bg=fieldColor(pDoc);
+    if(bg!==lastBg){ lastBg=bg; document.body.style.backgroundColor=bg; }
+  }
+
+  /* ---------- main frame ---------- */
+  var t0=performance.now(), lastT=t0;
+  function frame(now){
+    requestAnimationFrame(frame);
+    var dt=Math.min((now-lastT)/1000,.05); lastT=now;
+    var t=(now-t0)/1000;
+    smoothY += (targetY-smoothY)*(reduced?1:0.085);
+    if(Math.abs(targetY-smoothY)<0.05) smoothY=targetY;
+    vel=smoothY-lastSmooth; lastSmooth=smoothY;
+    var speed=Math.abs(vel), lineY=H/2;
+    var pDoc=clamp(smoothY/docH,0,1);
+
+    /* formats pin insurance: sticky should hold .hpin at top:0 through
+       the tall section. If some webview still lets it scroll away
+       (the empty-circle bug), hold it with a transform instead.
+       Engages only when the pin is measurably above the viewport
+       inside its pin range, so a working sticky is never doubled. */
+    var fs=secById.formats;
+    if(fs && hpin && root.classList.contains("h-on")){
+      var maxFix=Math.max(fs.height-hpinH,0), newFix=pinFix;
+      if(targetY<=fs.top-H) newFix=0;
+      else if(targetY<fs.top+fs.height+H*0.5){
+        var naturalTop=hpin.getBoundingClientRect().top-pinFix;
+        if(targetY<=fs.top) newFix=0;
+        else if(targetY>=fs.top+maxFix) newFix=pinFix>0?maxFix:0;
+        else if(naturalTop<-2 || pinFix>0) newFix=clamp(-naturalTop,0,maxFix);
+      }
+      if(Math.abs(newFix-pinFix)>0.5){
+        pinFix=newFix;
+        hpin.style.transform=pinFix?"translateY("+pinFix.toFixed(1)+"px)":"";
+      }
+    }
+
+    if(reduced){
+      progress.style.transform="scaleX("+pDoc+")";
+      pctEl.textContent=Math.round(pDoc*100);
+    } else scrubDom(pDoc);
+
+    /* morph weights: straight -> wave -> ring -> grid -> frame around 打开编辑器 */
+    var wWave=bump(pDoc,.14,.26,.36,.48),
+        wRing=bump(pDoc,.42,.54,.64,.76),
+        wGrid=bump(pDoc,.70,.80,.86,.94),
+        wFrame=sstep(.90,.985,pDoc);
+    var maxW=Math.max(wWave,wRing,wGrid,wFrame);
+
+    /* rope physics toward morph target */
+    var span=H*1.24, y0=-H*0.12;
+    var ringR=Math.min(W,H)*0.34;
+    /* final frame: rounded rect hugging the 打开编辑器 button */
+    var fr=null;
+    if(wFrame>0.001 && endCta){
+      var cr=endCta.getBoundingClientRect(), pad=16;
+      fr={x:cr.left-pad, y:cr.top-pad, w:cr.width+pad*2, h:cr.height+pad*2};
+      fr.r=fr.h/2; fr.straight=Math.max(fr.w-2*fr.r,0);
+      fr.per=2*fr.straight+2*Math.PI*fr.r;
+    }
+    function framePoint(f){
+      var d=f*fr.per, arc=Math.PI*fr.r, cx, cy;
+      if(d<fr.straight) return [fr.x+fr.r+d, fr.y];
+      d-=fr.straight;
+      if(d<arc){ var a=-Math.PI/2+d/fr.r;
+        return [fr.x+fr.w-fr.r+Math.cos(a)*fr.r, fr.y+fr.r+Math.sin(a)*fr.r]; }
+      d-=arc;
+      if(d<fr.straight) return [fr.x+fr.w-fr.r-d, fr.y+fr.h];
+      d-=fr.straight;
+      var a2=Math.PI/2+d/fr.r;
+      return [fr.x+fr.r+Math.cos(a2)*fr.r, fr.y+fr.r+Math.sin(a2)*fr.r];
+    }
+    for(var i=0;i<N;i++){
+      var p=pts[i], ry=y0+span*i/(N-1);
+      var docP=clamp((smoothY+ry)/(docH+H),0,1);
+      var tx=spineX(docP)+(reduced?0:Math.sin(t*0.7+i*0.16)*0.8), ty=ry;
+      if(!reduced){
+        if(wWave>0.001){
+          var wx=tx+Math.sin(ry*0.011+smoothY*0.008)*Math.min(W*0.16,180);
+          tx=lerp(tx,wx,wWave);
+        }
+        if(wRing>0.001){
+          var a=i/N*Math.PI*2-Math.PI/2+smoothY*0.0006;
+          tx=lerp(tx,W/2+Math.cos(a)*ringR,wRing);
+          ty=lerp(ty,H/2+Math.sin(a)*ringR,wRing);
+        }
+        if(wGrid>0.001){
+          var col=i%11, row=Math.floor(i/11);
+          tx=lerp(tx,W*0.12+col*(W*0.76/10),wGrid);
+          ty=lerp(ty,H*0.14+row*(H*0.72/9),wGrid);
+        }
+        if(fr){
+          var fp=framePoint(i/N);
+          tx=lerp(tx,fp[0],wFrame); ty=lerp(ty,fp[1],wFrame);
+        }
+        p.vx+=(tx-p.x)*0.055; p.vy+=(ty-p.y)*0.055;
+        p.vx+=vel*Math.sin(i*0.22)*0.012*(1-maxW);
+        p.vx*=0.84; p.vy*=0.84; p.x+=p.vx; p.y+=p.vy;
+      } else { p.x=tx; p.y=ty; }
+    }
+
+
+    /* ---- draw ---- */
+    ctx.clearRect(0,0,W,H);
+    if(!reduced){
+      /* colour field */
+      ctx.save();
+      ctx.globalAlpha=darkMQ.matches?0.07:0.05; ctx.fillStyle=C.red;
+      ctx.beginPath();
+      ctx.arc(W*(0.16+0.68*pDoc), H*0.5+Math.sin(pDoc*Math.PI*2)*H*0.18,
+        Math.max(W,H)*0.42,0,Math.PI*2); ctx.fill();
+      ctx.globalAlpha=0.035; ctx.fillStyle=C.ink;
+      ctx.beginPath();
+      ctx.arc(W*(0.84-0.68*pDoc), H*0.5-Math.sin(pDoc*Math.PI*2)*H*0.15,
+        Math.max(W,H)*0.36,0,Math.PI*2); ctx.fill();
       ctx.restore();
-      /* hit ring right at the line */
-      if(Math.abs(dt)<300){var hp=1-Math.abs(dt)/300;
-        ctx.save();ctx.globalAlpha=hp*.9;ctx.strokeStyle=col;ctx.lineWidth=2.5;
-        ctx.beginPath();ctx.arc(x,ty,16+(1-hp)*44,0,7);ctx.stroke();ctx.restore();}
+      /* chart grid */
+      if(wGrid>0.02){
+        ctx.save(); ctx.strokeStyle=C.hair; ctx.lineWidth=1;
+        ctx.globalAlpha=wGrid*0.4;
+        var off=(smoothY*0.25)%72, gx, gy;
+        ctx.beginPath();
+        for(gx=-off;gx<W;gx+=72){ ctx.moveTo(gx,0); ctx.lineTo(gx,H); }
+        for(gy=-off;gy<H;gy+=72){ ctx.moveTo(0,gy); ctx.lineTo(W,gy); }
+        ctx.stroke(); ctx.restore();
+      }
+      if(wRing>0.02){
+        ctx.save(); ctx.strokeStyle=C.hair; ctx.lineWidth=1;
+        ctx.globalAlpha=wRing*0.55;
+        ctx.beginPath(); ctx.arc(W/2,H/2,ringR*0.82,0,Math.PI*2); ctx.stroke();
+        ctx.globalAlpha=wRing; ctx.fillStyle=C.red;
+        ctx.beginPath(); ctx.arc(W/2,H/2,4,0,Math.PI*2); ctx.fill();
+        ctx.restore();
+      }
     }
-  }
-  /* judgment line */
-  ctx.save();ctx.translate(W/2,lineY);ctx.rotate(ang);
-  var lg=ctx.createLinearGradient(-W/2,0,W/2,0);
-  lg.addColorStop(0,'rgba(17,17,20,.06)');lg.addColorStop(.14,'#111114');lg.addColorStop(.86,'#111114');lg.addColorStop(1,'rgba(17,17,20,.06)');
-  ctx.fillStyle=lg;ctx.shadowColor='rgba(17,17,20,.35)';ctx.shadowBlur=10;ctx.fillRect(-W/2,-1.6,W,3.2);
-  ctx.shadowBlur=0;ctx.fillStyle='rgba(17,17,20,.3)';
-  [.16,.38,.62,.86].forEach(function(x){ctx.beginPath();ctx.arc((x-.5)*W,0,3.6,0,7);ctx.fill();});
-  ctx.restore();
-  /* HUD + playhead + wave, all from the same chart clock */
-  var beats=t/BEAT_MS,combo=Math.floor(beats*2)%256,score=combo*3840+Math.floor(beats)*120;
-  if(combo!==lastCombo){lastCombo=combo;$('#mockCombo').textContent=combo;}
-  if(score!==lastScore){lastScore=score;$('#mockScore').textContent=('0000000'+(score%10000000)).slice(-7);}
-  var beatTxt=(beats%128).toFixed(2);
-  if(beatTxt!==lastBeat){lastBeat=beatTxt;$('#mockBeat').textContent=beatTxt;}
-  var tl=$('#playhead').parentElement;
-  $('#playhead').style.left=(74+((t/9000)%1)*(tl.clientWidth-90))+'px';
-  var pulse=1+Math.max(0,1-(beats%1)*3)*.35;
-  for(var wi=0;wi<waveBars.length;wi++)
-    waveBars[wi].style.transform='scaleY('+(0.72+0.28*Math.sin(t/280+wi*.55)*pulse)+')';
-}
+    /* horizontal judgment line */
+    ctx.save();
+    ctx.globalAlpha=0.38*Math.min(smoothY/240,1)*(1-wFrame*0.75);
+    ctx.strokeStyle=C.hair; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(0,lineY); ctx.lineTo(W,lineY); ctx.stroke();
+    ctx.restore();
 
-/* feature waveform with markers */
-var waveCv=$('#waveCv');
-function drawWave(now,scrollY){if(!visible(waveCv))return;var f=fit(waveCv),ctx=f.ctx,W=f.w,H=f.h;
-  ctx.clearRect(0,0,W,H);var n=64,ph=((now/2600+scrollY/2400)%1+1)%1;
-  for(var i=0;i<n;i++){var x=i/n*W,v=(Math.abs(Math.sin(i*.62))+Math.abs(Math.sin(i*1.7))*.5)/1.5;
-    ctx.fillStyle=i/n<ph?'#f0a500':'rgba(43,127,255,.5)';
-    var bh=8+v*(H-44);rr(ctx,x+1.5,(H-bh)/2+9,W/n-3,bh,2);ctx.fill();}
-  var marks=[[.1,'A','#f0a500'],[.3,'B','#2b7fff'],[.47,'V','#ff4769'],[.63,'A','#f0a500'],[.8,'C','#0da678'],[.92,'V','#ff4769']];
-  ctx.font='500 11px "IBM Plex Mono"';ctx.textAlign='center';
-  marks.forEach(function(m){ctx.fillStyle=m[2];ctx.fillText(m[1],m[0]*W,15);
-    ctx.globalAlpha=.4;ctx.fillRect(m[0]*W-.5,20,1,H-32);ctx.globalAlpha=1;});
-  ctx.fillStyle='#111114';ctx.fillRect(ph*W-1,4,2,H-8);
-}
+    /* the line itself (morphing) */
+    var mid=Math.floor(N/2);
+    function path(from,to,close){
+      ctx.beginPath(); ctx.moveTo(pts[from].x,pts[from].y);
+      for(var i=from+1;i<to-1;i++){
+        var mx=(pts[i].x+pts[i+1].x)/2, my=(pts[i].y+pts[i+1].y)/2;
+        ctx.quadraticCurveTo(pts[i].x,pts[i].y,mx,my);
+      }
+      ctx.lineTo(pts[to-1].x,pts[to-1].y);
+      if(close) ctx.closePath();
+    }
+    var closed=wRing>0.4||wFrame>0.4;
+    if(wFrame>0.02){
+      ctx.save(); path(0,N,true);
+      ctx.globalAlpha=0.05*wFrame; ctx.fillStyle=C.red; ctx.fill(); ctx.restore();
+    }
+    ctx.save(); ctx.translate(7,0); ctx.globalAlpha=0.14*(1-maxW);
+    path(0,N,false); ctx.strokeStyle=C.ink; ctx.lineWidth=1; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.globalAlpha=0.92*(1-wGrid*0.75);
+    path(0,closed?N:mid+2,closed);
+    ctx.strokeStyle=C.ink; ctx.lineWidth=1.7; ctx.lineCap="round"; ctx.stroke(); ctx.restore();
+    if(!closed){
+      ctx.save(); ctx.globalAlpha=0.55*(1-maxW);
+      path(mid,N,false); ctx.strokeStyle=C.hair; ctx.lineWidth=1.3;
+      ctx.setLineDash([1.5,7]); ctx.stroke(); ctx.restore();
+    }
+    if(wFrame>0.02){
+      ctx.save(); path(0,N,true);
+      ctx.globalAlpha=wFrame; ctx.strokeStyle=C.red;
+      ctx.lineWidth=2+1.4*wFrame; ctx.stroke();
+      ctx.restore();
+    }
+    /* diamond marker + red segment */
+    var c=pts[mid], markerA=1-Math.max(wRing,wGrid,wFrame);
+    if(markerA>0.02){
+      ctx.save(); ctx.strokeStyle=C.red; ctx.lineWidth=2;
+      ctx.globalAlpha=0.8*Math.min(smoothY/240,1)*markerA;
+      ctx.beginPath(); ctx.moveTo(c.x-46,lineY); ctx.lineTo(c.x+46,lineY); ctx.stroke(); ctx.restore();
+      var slope=(pts[mid+2].x-pts[mid-2].x)/Math.max(pts[mid+2].y-pts[mid-2].y,1);
+      ctx.save(); ctx.translate(c.x,c.y); ctx.rotate(Math.atan(slope));
+      var pulse=reduced?1:1+Math.sin(t*2)*0.045+Math.min(speed*.012,.35);
+      ctx.scale(pulse,pulse); ctx.globalAlpha=markerA; ctx.fillStyle=C.red;
+      ctx.beginPath(); ctx.moveTo(0,-9); ctx.lineTo(6,0); ctx.lineTo(0,9); ctx.lineTo(-6,0);
+      ctx.closePath(); ctx.fill(); ctx.restore();
+    }
 
-/* ---------- playable demo ---------- */
-var demoCv=$('#demoCv'),D={playing:false,auto:true,notes:[],fx:[],next:0,idx:0,score:0,combo:0,total:0,weighted:0,judge:'',judgeT:0,judgeC:'#111'};
-var PATTERN=[[.2,'tap'],[.4,'tap'],[.6,'flick'],[.8,'tap'],[.6,'drag'],[.4,'tap'],[.2,'flick'],[.4,'drag'],
-             [.8,'tap'],[.6,'tap'],[.4,'flick'],[.2,'tap'],[.4,'hold'],[.6,'tap'],[.8,'flick'],[.5,'drag']];
-var D_BEAT=60000/140,APPROACH=1650,audio=null;
-function beep(freq,dur,vol){if(!audio)return;try{var o=audio.createOscillator(),g=audio.createGain();
-  o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(vol,audio.currentTime);
-  g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+dur);o.connect(g);g.connect(audio.destination);
-  o.start();o.stop(audio.currentTime+dur);}catch(e){}}
-function demoReset(){D.notes=[];D.fx=[];D.score=0;D.combo=0;D.total=0;D.weighted=0;D.idx=0;D.next=performance.now()+600;updScore();}
-function updScore(){$('#dScore').textContent=('0000000'+Math.round(D.score)).slice(-7);
-  $('#dCombo').textContent=D.combo;
-  $('#dAcc').textContent=(D.total?Math.round(D.weighted/D.total*100):100)+'%';}
-function judgeNote(n,dt,now){n.judged=true;D.total++;
-  var a=Math.abs(dt),label,col,pts,w;
-  if(a<75){label='PERFECT';col='#f0a500';pts=1000;w=1;}
-  else if(a<150){label='GREAT';col='#2b7fff';pts=700;w=.7;}
-  else{label='GOOD';col='#0da678';pts=400;w=.4;}
-  D.combo++;D.weighted+=w;D.score+=pts+D.combo*2;
-  D.judge=label;D.judgeC=col;D.judgeT=now;
-  D.fx.push({x:n.x,t:now,c:col});
-  if(D.playing)beep(label==='PERFECT'?1320:990,.09,.06);
-  updScore();}
-function missNote(n,now){n.judged=true;n.missed=true;D.total++;D.combo=0;
-  D.judge='MISS';D.judgeC='#ff4769';D.judgeT=now;updScore();}
-function tryHit(x01){var now=performance.now(),best=null,bd=1e9;
-  D.notes.forEach(function(n){if(n.judged)return;var dt=now-n.tHit;
-    if(Math.abs(dt)<190&&Math.abs(n.x-x01)<.17&&Math.abs(dt)<bd){bd=Math.abs(dt);best=n;}});
-  if(best)judgeNote(best,now-best.tHit,now);
-  else D.fx.push({x:x01,t:now,c:'rgba(17,17,20,.45)',tap:true});}
-demoCv.addEventListener('pointerdown',function(e){var r=demoCv.getBoundingClientRect();
-  if(!D.playing)startDemo();
-  tryHit((e.clientX-r.left)/r.width);});
-var KEYX={d:.2,f:.4,j:.6,k:.8};
-addEventListener('keydown',function(e){var x=KEYX[e.key.toLowerCase()];
-  if(x!==undefined&&visible(demoCv)){if(!D.playing)startDemo();tryHit(x);}});
-function startDemo(){D.playing=true;D.auto=false;$('#dAuto').textContent='自动演示：关';
-  $('#dStart').textContent='■ 停止试玩';
-  if(!audio){try{audio=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}
-  if(audio&&audio.state==='suspended')audio.resume();
-  demoReset();}
-function stopDemo(){D.playing=false;D.auto=true;$('#dAuto').textContent='自动演示：开';
-  $('#dStart').textContent='▶ 开始试玩';demoReset();}
-$('#dStart').addEventListener('click',function(){D.playing?stopDemo():startDemo();});
-$('#dAuto').addEventListener('click',function(){D.playing?stopDemo():startDemo();});
-demoReset();
-
-function drawDemo(now){if(!visible(demoCv))return;var f=fit(demoCv),ctx=f.ctx,W=f.w,H=f.h;
-  ctx.clearRect(0,0,W,H);
-  ctx.strokeStyle='rgba(17,17,20,.05)';ctx.lineWidth=1;
-  for(var gx2=0;gx2<W;gx2+=46){ctx.beginPath();ctx.moveTo(gx2,0);ctx.lineTo(gx2,H);ctx.stroke();}
-  for(var gy2=0;gy2<H;gy2+=46){ctx.beginPath();ctx.moveTo(0,gy2);ctx.lineTo(W,gy2);ctx.stroke();}
-  while(D.next<now+APPROACH){var p=PATTERN[D.idx%PATTERN.length];
-    D.notes.push({x:p[0],type:p[1],tHit:D.next,judged:false,missed:false});
-    D.idx++;D.next+=D_BEAT/2*(D.idx%8===7?2:1);}
-  var ang=Math.sin(now/2800)*.105,lineY=H*.7;
-  ctx.save();ctx.translate(W/2,H*.3);ctx.rotate(Math.sin(now/3600+2)*.16);
-  ctx.fillStyle='rgba(17,17,20,.16)';ctx.fillRect(-W/2,-1,W,2);ctx.restore();
-  D.fx=D.fx.filter(function(e){return now-e.t<520;});
-  D.notes=D.notes.filter(function(n){return now-n.tHit<420;});
-  D.notes.forEach(function(n){
-    if(!n.judged&&D.auto&&now>=n.tHit)judgeNote(n,0,now);
-    if(!n.judged&&now-n.tHit>190)missNote(n,now);
-    if(n.judged&&!n.missed)return;
-    var prog=1-(n.tHit-now)/APPROACH;
-    var tx2=n.x*W,ty2=lineY+Math.tan(ang)*(tx2-W/2);
-    var y=-50+(ty2+50)*prog;
-    var col=n.type==='flick'?'#ff4769':n.type==='drag'?'#f0a500':'#2b7fff';
-    ctx.save();ctx.translate(tx2,y);ctx.rotate(ang);
-    ctx.globalAlpha=n.missed?Math.max(0,1-(now-n.tHit)/420):1;
-    ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=16;
-    var nw=Math.min(92,W*.13);
-    if(n.type==='drag'){ctx.beginPath();ctx.arc(0,0,17,0,7);ctx.fill();
-      ctx.fillStyle='rgba(255,255,255,.92)';ctx.beginPath();ctx.arc(0,0,7,0,7);ctx.fill();}
-    else if(n.type==='hold'){var hh=110;var g=ctx.createLinearGradient(0,-hh,0,0);
-      g.addColorStop(0,'rgba(43,127,255,.14)');g.addColorStop(1,'#2b7fff');ctx.fillStyle=g;
-      rr(ctx,-nw*.32,-hh,nw*.64,hh+7,8);ctx.fill();
-      ctx.fillStyle='#fff';rr(ctx,-nw*.32,-4,nw*.64,8,4);ctx.fill();}
-    else{rr(ctx,-nw/2,-7,nw,14,7);ctx.fill();
-      ctx.fillStyle='rgba(255,255,255,.88)';rr(ctx,-nw/2+12,-2.5,nw-24,5,2.5);ctx.fill();
-      if(n.type==='flick'){ctx.strokeStyle='#ff4769';ctx.lineWidth=3;ctx.shadowBlur=0;ctx.beginPath();
-        ctx.moveTo(-9,-16);ctx.lineTo(0,-25);ctx.lineTo(9,-16);ctx.stroke();}}
-    ctx.restore();});
-  ctx.save();ctx.translate(W/2,lineY);ctx.rotate(ang);
-  var lg=ctx.createLinearGradient(-W/2,0,W/2,0);
-  lg.addColorStop(0,'rgba(17,17,20,.05)');lg.addColorStop(.15,'#111114');lg.addColorStop(.85,'#111114');lg.addColorStop(1,'rgba(17,17,20,.05)');
-  ctx.fillStyle=lg;ctx.shadowColor='rgba(17,17,20,.4)';ctx.shadowBlur=14;ctx.fillRect(-W/2,-1.8,W,3.6);
-  ctx.shadowBlur=0;ctx.fillStyle='rgba(17,17,20,.3)';
-  [.2,.4,.6,.8].forEach(function(x){ctx.beginPath();ctx.arc((x-.5)*W,0,4,0,7);ctx.fill();});
-  ctx.restore();
-  D.fx.forEach(function(e){var p=(now-e.t)/520;
-    var ex=e.x*W,ey=lineY+Math.tan(ang)*(ex-W/2);
-    ctx.save();ctx.globalAlpha=1-p;ctx.strokeStyle=e.c;ctx.lineWidth=3-p*2;
-    ctx.beginPath();ctx.arc(ex,ey,14+p*56,0,7);ctx.stroke();
-    if(!e.tap){for(var s=0;s<8;s++){var a=s/8*Math.PI*2+p;
-      ctx.fillStyle=e.c;ctx.beginPath();
-      ctx.arc(ex+Math.cos(a)*(20+p*64),ey+Math.sin(a)*(20+p*64),Math.max(.5,3-p*2),0,7);ctx.fill();}}
-    ctx.restore();});
-  if(now-D.judgeT<650&&D.judge){var jp=(now-D.judgeT)/650;
-    ctx.save();ctx.globalAlpha=1-jp*jp;ctx.textAlign='center';
-    ctx.font='500 '+(24+Math.sin(Math.min(1,jp*3)*Math.PI)*6)+'px Unbounded';
-    ctx.fillStyle=D.judgeC;ctx.shadowColor=D.judgeC;ctx.shadowBlur=18;
-    ctx.fillText(D.judge,W/2,H*.34-jp*22);
-    if(D.combo>1){ctx.font='400 15px Unbounded';ctx.fillStyle='#111114';ctx.shadowBlur=0;
-      ctx.fillText(D.combo+' COMBO',W/2,H*.34+34-jp*22);}
-    ctx.restore();}
-  if(!D.playing){ctx.save();ctx.textAlign='center';ctx.fillStyle='rgba(17,17,20,.45)';
-    ctx.font='500 14px "Noto Sans SC"';ctx.fillText('自动演示中 — 点击画面即可接管',W/2,H-22);ctx.restore();}
-}
-
-/* ---------- easing lab ---------- */
-var EASES=[
- ['回弹 出','easeOutBack',function(t){var c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2);}],
- ['弹性 出','easeOutElastic',function(t){return t===0?0:t===1?1:Math.pow(2,-10*t)*Math.sin((t*10-.75)*(2*Math.PI/3))+1;}],
- ['弹跳 出','easeOutBounce',function(t){var n=7.5625,d=2.75;
-   if(t<1/d)return n*t*t;if(t<2/d)return n*(t-=1.5/d)*t+.75;
-   if(t<2.5/d)return n*(t-=2.25/d)*t+.9375;return n*(t-=2.625/d)*t+.984375;}],
- ['正弦 入出','easeInOutSine',function(t){return -(Math.cos(Math.PI*t)-1)/2;}],
- ['三次 出','easeOutCubic',function(t){return 1-Math.pow(1-t,3);}],
- ['五次 入出','easeInOutQuint',function(t){return t<.5?16*t*t*t*t*t:1-Math.pow(-2*t+2,5)/2;}],
- ['指数 出','easeOutExpo',function(t){return t===1?1:1-Math.pow(2,-10*t);}],
- ['圆 入出','easeInOutCirc',function(t){return t<.5?(1-Math.sqrt(1-Math.pow(2*t,2)))/2:(Math.sqrt(1-Math.pow(-2*t+2,2))+1)/2;}],
- ['二次 入','easeInQuad',function(t){return t*t;}],
- ['回弹 入','easeInBack',function(t){var c=1.70158;return (c+1)*t*t*t-c*t*t;}]
-];
-var curEase=0,easeCv=$('#easeCv');
-(function(){var box=$('#easeBtns');
-  EASES.forEach(function(e,i){var b=document.createElement('button');b.className='ebtn'+(i===0?' on':'');
-    b.textContent=e[0];b.addEventListener('click',function(){curEase=i;
-      $$('.ebtn').forEach(function(x){x.classList.remove('on')});b.classList.add('on');
-      $('#easeName').textContent=e[1]+' · '+e[0];});
-    box.appendChild(b);});})();
-function drawEase(now){if(!visible(easeCv))return;var f=fit(easeCv),ctx=f.ctx,W=f.w,H=f.h;
-  ctx.clearRect(0,0,W,H);
-  var pad=34,gw=W-pad*2,gh=H-pad*2,fn=EASES[curEase][2];
-  ctx.strokeStyle='rgba(17,17,20,.07)';ctx.lineWidth=1;
-  for(var i=0;i<=4;i++){ctx.beginPath();ctx.moveTo(pad,pad+gh*i/4);ctx.lineTo(pad+gw,pad+gh*i/4);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(pad+gw*i/4,pad);ctx.lineTo(pad+gw*i/4,pad+gh);ctx.stroke();}
-  ctx.strokeStyle='rgba(17,17,20,.22)';ctx.setLineDash([5,6]);ctx.beginPath();
-  ctx.moveTo(pad,pad+gh);ctx.lineTo(pad+gw,pad);ctx.stroke();ctx.setLineDash([]);
-  var cycle=(now%2300)/2300,t=cycle<.72?cycle/.72:1,v=fn(t);
-  ctx.beginPath();
-  for(var s=0;s<=90;s++){var u=s/90,x=pad+gw*u,y=pad+gh*(1-fn(u));
-    s===0?ctx.moveTo(x,y):ctx.lineTo(x,y);}
-  ctx.strokeStyle='#111114';ctx.lineWidth=3;ctx.lineJoin='round';ctx.stroke();
-  var px=pad+gw*t,py=pad+gh*(1-v);
-  ctx.strokeStyle='rgba(43,127,255,.55)';ctx.lineWidth=1;
-  ctx.beginPath();ctx.moveTo(px,pad+gh);ctx.lineTo(px,py);ctx.lineTo(pad,py);ctx.stroke();
-  ctx.fillStyle='#f0a500';ctx.shadowColor='rgba(240,165,0,.7)';ctx.shadowBlur=14;
-  ctx.beginPath();ctx.arc(px,py,7,0,7);ctx.fill();ctx.shadowBlur=0;
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(px,py,2.6,0,7);ctx.fill();
-  ctx.fillStyle='#9a9aa3';ctx.font='11px "IBM Plex Mono"';ctx.textAlign='left';
-  ctx.fillText('t='+t.toFixed(2),pad,H-10);ctx.textAlign='right';
-  ctx.fillText('value='+v.toFixed(3),W-pad,H-10);
-  var ball=$('#easeBall'),track=ball.parentElement.getBoundingClientRect();
-  ball.style.left=(26+v*(track.width-52))+'px';
-}
-
-/* ---------- scroll-driven everything ---------- */
-var prog=$('#prog'),progNote=$('#progNote'),mock=$('#mock'),heroTitle=$('#heroTitle'),
-    mq=$('#mq'),finalLine=$('#finalLine'),flowBox=$('#flowBox'),
-    floats=$$('.float-note'),secLines=$$('.sec-line i'),steps=$$('.step');
-var lastY=scrollY,vel=0,mqX=0;
-function loop(now){
-  var y=scrollY,vh=innerHeight;
-  vel+=((y-lastY)-vel)*.12;lastY=y;
-  var docH=document.documentElement.scrollHeight-vh;
-  var sp=docH>0?y/docH:0;
-  prog.style.width=(sp*100)+'%';
-  progNote.style.left=(sp*100)+'%';
-  progNote.style.background=NOTE_COLS[Math.min(4,Math.floor(sp*5))];
-  progNote.style.transform='translateX(-50%) rotate('+Math.max(-24,Math.min(24,vel*1.4))+'deg)';
-
-  /* rail: each section is a note falling to the judgment line */
-  if(innerWidth>1260){
-    var railH=rail.clientHeight,judgeY=railH*.78;
-    railNotes.forEach(function(rn){
-      var top=rn.sec.getBoundingClientRect().top;
-      var p=(vh*.92-top)/(vh*.92-110); /* 1 = section reached the top */
-      var ny=p*judgeY;
-      var op=p<0?0:p>1.22?Math.max(0,1-(p-1.22)*4):Math.min(1,p*5);
-      rn.el.style.top=Math.max(0,Math.min(railH,ny))+'px';
-      rn.el.style.opacity=op;
-      var hit=Math.abs(p-1)<.07;
-      rn.el.style.transform='translate(-50%,-50%) scale('+(hit?1.35:1)+') rotate('+Math.max(-16,Math.min(16,vel))+'deg)';
-      rn.el.style.boxShadow=hit?'0 0 0 6px rgba(17,17,20,.08),0 4px 16px rgba(17,17,20,.25)':'0 2px 8px rgba(17,17,20,.18)';
-      rn.el.classList.toggle('active',p>.82&&p<1.3);
-    });
   }
 
-  /* marquee drifts on its own, scroll pushes it */
-  if(mqHalf>0){mqX-=(reduced?.15:.55)+vel*.9;
-    mqX=((mqX%mqHalf)+mqHalf)%mqHalf;
-    mq.style.transform='translateX('+(-mqX)+'px)';}
-
-  /* hero parallax + mock tilt */
-  if(!reduced){
-    if(y<vh*1.4){
-      heroTitle.style.transform='translateY('+(y*.14)+'px)';
-      mock.style.transform='rotateX('+Math.max(0,6-y/110)+'deg) translateY('+Math.min(0,-y/26)+'px)';
-    }
-    floats.forEach(function(el){
-      var r=el.parentElement.getBoundingClientRect();
-      if(r.bottom<-80||r.top>vh+80)return;
-      var sp2=parseFloat(el.dataset.speed||0),rot=parseFloat(el.dataset.rot||0);
-      var off=(r.top+r.height/2-vh/2)*sp2;
-      el.style.transform='translateY('+off+'px) rotate('+(rot+Math.max(-10,Math.min(10,vel*.5)))+'deg)';
+  /* ---------- rail + chapter transition (scroll-caused) ---------- */
+  var railLinks={}, currentSec=null, whipDir=1;
+  document.querySelectorAll(".rail a").forEach(function(a){
+    railLinks[a.getAttribute("data-sec")]=a; });
+  var ioRail=new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if(en.isIntersecting && en.target.id!==currentSec){
+        var first=currentSec===null;
+        currentSec=en.target.id;
+        Object.keys(railLinks).forEach(function(k){railLinks[k].classList.remove("on");});
+        var a=railLinks[currentSec]; if(a) a.classList.add("on");
+        if(!first && !reduced){
+          whipDir*=-1;
+          for(var i=0;i<N;i++) pts[i].vx+=whipDir*Math.sin(i/N*Math.PI)*6.5;
+        }
+      }
     });
-    secLines.forEach(function(el){
-      var head=el.closest('.sec-head'),r=head.getBoundingClientRect();
-      if(r.bottom<0||r.top>vh)return;
-      var p=Math.max(0,Math.min(1,(vh*.92-r.top)/(vh*.55)));
-      el.style.left=(p*100)+'%';
-    });
-    var fr=flowBox.getBoundingClientRect();
-    if(fr.bottom>0&&fr.top<vh){
-      var fp=Math.max(0,Math.min(1,(vh*.78-fr.top)/(fr.height*.85)));
-      $('#flowFill').style.width=(fp*100)+'%';
-      $('#flowNote').style.left=(fp*100)+'%';
-      steps.forEach(function(s,i){s.classList.toggle('lit',fp>=(i+.35)/steps.length);});
-    }
-    var fl=finalLine.parentElement.getBoundingClientRect();
-    if(fl.bottom>0&&fl.top<vh){
-      var lp=(vh-fl.top)/(vh+fl.height);
-      finalLine.style.transform='rotate('+(-7+lp*14)+'deg) translateY('+((lp-.5)*70)+'px)';
-    }
-  }
+  },{rootMargin:"-42% 0px -42% 0px"});
+  sections.forEach(function(s){ ioRail.observe(s.el); });
 
-  drawHero(now,y,vel);drawWave(now,y);drawDemo(now);drawEase(now);
-  requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);
+  document.getElementById("toTop").addEventListener("click",function(){
+    scrollTo({top:0,behavior:reduced?"auto":"smooth"});
+  });
+
+  readColors(); measure();
+  for(var i=0;i<N;i++){ var ry=-H*0.12+H*1.24*i/(N-1);
+    pts[i].x=spineX(clamp((smoothY+ry)/(docH+H),0,1)); pts[i].y=ry; }
+  addEventListener("resize",measure);
+  addEventListener("load",measure);
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+  requestAnimationFrame(frame);
+})();
 </script>
 </body>
 </html>
