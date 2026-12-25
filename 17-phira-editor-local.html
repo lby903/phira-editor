@@ -1,18 +1,29 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Phira 谱面编辑器</title><style id="ldCss">
-#ld{position:fixed;inset:0;z-index:99999;background:#0a0c11;display:flex;align-items:center;justify-content:center;flex-direction:column;transition:opacity .6s ease;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Helvetica,Arial,sans-serif}
-#ld.out{opacity:0;pointer-events:none}
+#ld{position:fixed;inset:0;z-index:99999;background:#0a0c11;display:flex;align-items:center;justify-content:center;flex-direction:column;transition:opacity .8s cubic-bezier(.4,0,.2,1),visibility .8s;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Helvetica,Arial,sans-serif}
+#ld.out{opacity:0;visibility:hidden;pointer-events:none}
+#ld .nm,#ld .slot{will-change:transform}
+#ld .slot{position:relative;width:min(220px,50vw);height:40px;margin-top:14px;transition:transform .8s cubic-bezier(.4,0,.2,1)}
+#ld.out .slot{transform:scale(1.15)}
+#ld .ring{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;opacity:0;transform:scale(.3);transition:opacity .35s ease,transform .5s cubic-bezier(.34,1.4,.64,1)}
+#ld .ring svg{display:block;width:100%;height:100%;animation:ldSpin .9s linear infinite}
+#ld.spin .ring{opacity:1;transform:scale(1)}
+#ld.spin .bar i{transition:none}
+@keyframes ldSpin{to{transform:rotate(360deg)}}
 #ld .nm{font-size:clamp(28px,5vw,44px);font-weight:300;letter-spacing:.32em;text-indent:.32em;color:#f1f3f7;opacity:0;animation:ldIn .9s .15s ease forwards}
 #ld .nm b{font-weight:600}
-#ld .bar{width:min(220px,50vw);height:2px;margin-top:30px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden;opacity:0;animation:ldIn .6s .5s ease forwards}
+#ld .bar{position:absolute;left:0;right:0;top:19px;height:2px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden;opacity:0;animation:ldIn .6s .5s ease forwards}
+#ld.spin .bar{animation:ldShut .45s cubic-bezier(.4,0,.2,1) forwards}
+@keyframes ldShut{from{opacity:1;transform:scaleX(1)}to{opacity:0;transform:scaleX(.08)}}
 #ld .bar i{display:block;height:100%;width:0;background:#f1f3f7;border-radius:2px;transition:width .25s ease}
 @keyframes ldIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#ld .nm,#ld .bar{animation-duration:.01s;animation-delay:0s}}
 
-</style></head><body><div id="ld"><div class="nm"><b>Phira</b> Editor</div><div class="bar"><i id="ldBar"></i></div>
+</style></head><body><div id="ld"><div class="nm"><b>Phira</b> Editor</div><div class="slot"><div class="bar"><i id="ldBar"></i></div><div class="ring"><svg viewBox="0 0 28 28" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="14" cy="14" r="12" stroke="rgba(255,255,255,.12)"/><path d="M14 2a12 12 0 0 1 12 12" stroke="#f1f3f7"/></svg></div></div>
 <script>(function(){var b=document.getElementById('ldBar'),ld=document.getElementById('ld'),v=0,done=false,t0=Date.now(),loaded=false,MIN=1500;
 function set(n){if(n<=v)return;v=Math.min(n,100);b.style.width=v+'%';}
-function finish(){if(done)return;done=true;set(100);setTimeout(function(){ld.classList.add('out');setTimeout(function(){ld.remove();var c=document.getElementById('ldCss');if(c)c.remove();},700);},250);}
+function finish(){if(done)return;done=true;set(100);/* 进度条走满 → 收成转圈 → 淡出进入 */
+setTimeout(function(){ld.classList.add('spin');setTimeout(function(){ld.classList.add('out');setTimeout(function(){ld.remove();var c=document.getElementById('ldCss');if(c)c.remove();},900);},1100);},350);}
 function tryFinish(){if(!loaded)return;var left=MIN-(Date.now()-t0);if(left>0)setTimeout(finish,left);else finish();}
 set(4);var t=setInterval(function(){var el=Date.now()-t0,target=Math.min(96,el/MIN*96);if(target>v)set(v+(target-v)*0.25+0.2);},80);
 ld.addEventListener('click',function(){if(loaded){MIN=0;finish();}});
@@ -74,7 +85,7 @@ input, textarea, select { touch-action: pan-x pan-y; -webkit-user-select: text; 
 /* 布局：顶栏 / 左上预览 + 右侧检查器 / 底部时间轴。深色为主，判定线金色作强调色 */
 :root {
   --bg: #0d1017; --panel: #141922; --panel2: #1a212d; --line: #262f3f; --fg: #e8ebf1; --mute: #8892a6;
-  --accent: #ffd866; --accent-ink: #261d00; --accent-text: #ffd866; --focus: #6ab7ff; --danger: #ff6c88;
+  --accent: #f2f3f6; --accent-ink: #15161a; --accent-text: #f2f3f6; --focus: #6ab7ff; --danger: #ff6c88;
   --c-lane: #0f141c; --c-lane2: #131a24; --c-head: #171e2a; --c-gutter: #141a25; --c-grid: #222b3b; --c-gridS: #34405a;
   --c-text: #d9deea; --c-dim: #7d879c; --c-playhead: #ff5d73; --c-wave: #4b78b8; --c-evbg: #1c2535;
   --c-tap: #58b4ff; --c-drag: #ffd84a; --c-flick: #ff6c88; --c-sel: #ffd866;
@@ -87,7 +98,7 @@ input, textarea, select { touch-action: pan-x pan-y; -webkit-user-select: text; 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --bg: #edf0f5; --panel: #ffffff; --panel2: #f3f5f9; --line: #d7dce6; --fg: #1b2232; --mute: #5d687d;
-    --accent: #ffd866; --accent-ink: #261d00; --accent-text: #8a5d00; --focus: #1f6fd0; --danger: #d6304f;
+    --accent: #2b2e36; --accent-ink: #ffffff; --accent-text: #2b2e36; --focus: #1f6fd0; --danger: #d6304f;
     --c-lane: #f7f9fc; --c-lane2: #eef2f8; --c-head: #e4e9f1; --c-gutter: #e9edf4; --c-grid: #d5dce8; --c-gridS: #b4bfd2;
     --c-text: #1f2738; --c-dim: #66718a; --c-playhead: #e0344f; --c-wave: #6f97d4; --c-evbg: #e4e9f2;
     --c-tap: #2b8fe6; --c-drag: #e0a800; --c-flick: #e23d63; --c-sel: #b8650a;
@@ -96,7 +107,7 @@ input, textarea, select { touch-action: pan-x pan-y; -webkit-user-select: text; 
 }
 :root[data-theme="light"] {
   --bg: #edf0f5; --panel: #ffffff; --panel2: #f3f5f9; --line: #d7dce6; --fg: #1b2232; --mute: #5d687d;
-  --accent: #ffd866; --accent-ink: #261d00; --accent-text: #8a5d00; --focus: #1f6fd0; --danger: #d6304f;
+  --accent: #2b2e36; --accent-ink: #ffffff; --accent-text: #2b2e36; --focus: #1f6fd0; --danger: #d6304f;
   --c-lane: #f7f9fc; --c-lane2: #eef2f8; --c-head: #e4e9f1; --c-gutter: #e9edf4; --c-grid: #d5dce8; --c-gridS: #b4bfd2;
   --c-text: #1f2738; --c-dim: #66718a; --c-playhead: #e0344f; --c-wave: #6f97d4; --c-evbg: #e4e9f2;
   --c-tap: #2b8fe6; --c-drag: #e0a800; --c-flick: #e23d63; --c-sel: #b8650a;
@@ -364,6 +375,19 @@ select { -webkit-appearance: none; appearance: none; padding-right: 26px; backgr
   .stage-wrap { align-items: center; }
 }
 @media (min-width: 901px) and (max-width: 1100px) { .insp { grid-template-columns: repeat(auto-fill, minmax(260px,1fr)); } }
+/* ===== 检查器页签布局 ===== */
+.insp { display: block; padding: 0; }
+.itabs { position: sticky; top: 0; z-index: 3; display: flex; gap: 2px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.insp button.itab { flex: none; height: 38px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--fg); opacity: .6; font-size: 13px; }
+.insp button.itab.on { opacity: 1; font-weight: 700; border-bottom-color: var(--accent); }
+.insp button.itab svg { display: none; }
+.ibody { columns: 280px; column-gap: 10px; padding: 10px 12px; }
+.ibody > .sec { break-inside: avoid; margin: 0 0 10px; }
+.ibody.solo { columns: 1; }
+.ibody.solo .sec-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px,1fr)); column-gap: 20px; align-content: start; align-items: center; }
+.ibody.solo .sec-body > :not(label) { grid-column: 1 / -1; }
+.ibody #sec-lines .chips { max-height: 112px; overflow-y: auto; }
+@media (max-width: 900px) { .ibody { columns: 1; } .ibody.solo .sec-body { grid-template-columns: 1fr; } }
 </style>
 <script>/*!
 
@@ -839,8 +863,26 @@ function parseInfoTxt(text) {
 }
 
 /* ===================== 导出：RPE ===================== */
-/* 导入的线：事件层为空的部分不写出（原谱面可能是 null / 缺字段），避免给 Phira 多余字段 */
-function prune(L, o) { if (!L.rpeImp) return o; const r = {}; for (const k in o) if (o[k].length) r[k] = o[k]; return Object.keys(r).length ? r : null; }
+/* 空事件列表绝不能写出：Phira 叠加事件层时读到空层 [] 会 Option::unwrap() on None 崩溃（红豆实证）。
+   所有线（含新建线）一律删空键；整层全空返回 null，由出口 sanitize 删层。 */
+function prune(L, o) { const r = {}; for (const k in o) if (o[k] && o[k].length) r[k] = o[k]; return Object.keys(r).length ? r : null; }
+/* 出口兜底：导出序列化前彻底清除空事件列表（eventLayers + extended），整层全空删层，至少保留一层默认事件 */
+function sanitizeExport(out) {
+  const defEv = v => ({ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: v, endTime: [1, 0, 1], linkgroup: 0, start: v, startTime: [0, 0, 1] });
+  for (const jl of out.judgeLineList || []) {
+    jl.eventLayers = (jl.eventLayers || []).map(lay => {
+      if (!lay) return null;
+      const r = {}; for (const k in lay) if (!(Array.isArray(lay[k]) && !lay[k].length)) r[k] = lay[k];
+      return Object.keys(r).length ? r : null;
+    }).filter(Boolean);
+    if (!jl.eventLayers.length) jl.eventLayers = [{ moveXEvents: [defEv(0)], moveYEvents: [defEv(0)], rotateEvents: [defEv(0)], alphaEvents: [defEv(255)], speedEvents: [{ end: 10, endTime: [1, 0, 1], linkgroup: 0, start: 10, startTime: [0, 0, 1] }] }];
+    if (jl.extended) {
+      for (const k in jl.extended) if (Array.isArray(jl.extended[k]) && !jl.extended[k].length) delete jl.extended[k];
+      if (!Object.keys(jl.extended).length) delete jl.extended;
+    }
+  }
+  return out;
+}
 function exportRPE(ch) {
   const raw = ch.rpe || {}, m = ch.meta;
   const META = Object.assign({ RPEVersion: 170, background: '', id: '', song: '' }, raw.META || {}, { name: m.name, charter: m.charter, composer: m.composer, level: m.level, offset: Math.round(m.offset) });
@@ -880,7 +922,7 @@ function exportRPE(ch) {
       });
     })
   });
-  return out;
+  return sanitizeExport(out);
 }
 
 /* ===================== 导出：官谱 v3 ===================== */
@@ -1282,7 +1324,7 @@ function addIllustrationLine(nm) {   // 新增插图 = 一条图片特效线：�
   L.extra = { Texture: nm, zOrder: 1, phiraImgSpan: [b, e] }; L.texAlpha = 1;
   const img = LTEX[nm] && LTEX[nm].img;
   if (img && img.naturalWidth) L.texScale = Math.round(clamp(Math.min(900 / img.naturalWidth, 560 / img.naturalHeight, 1), 0.02, 1) * 10000) / 10000;
-  S.chart.lines.push(L); S.open.texfx = true; touch(); selectLine(S.chart.lines.length - 1);
+  S.chart.lines.push(L); S.open.texfx = true; S.itab = 'sel'; touch(); selectLine(S.chart.lines.length - 1);
   seek(secOfBeat(b + fade + 0.05));   // 跳到淡入后，预览里立刻能看到并拖角调大小
   toast('已新增插图：第 ' + fmtNum(b) + '–' + fmtNum(e) + ' 拍显示，音轨小点条调时间，预览拖角调大小');
   return L;
@@ -1851,7 +1893,7 @@ function drawTL() {
   if (S.tab === 'notes') {
     for (const v of [675, 450, 225, 0, -225, -450, -675]) { ctx.fillText(String(v), GUT - 8, clamp(nY(v), HEAD + 7, H - 7)); }
   } else drawEventLabels(ctx);
-  if (D.k === 'box') {
+  if (D.k === 'box' || D.k === 'ebox') {
     const x = Math.min(D.x0, D.x1), y = Math.min(D.y0, D.y1), w = Math.abs(D.x1 - D.x0), hh = Math.abs(D.y1 - D.y0);
     ctx.fillStyle = 'rgba(106,183,255,.14)'; ctx.fillRect(x, y, w, hh); ctx.strokeStyle = CV.sel; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w, hh);
   }
@@ -1964,7 +2006,7 @@ function drawEventsBody(ctx, W, H) {
       for (const e of ly[prop]) {
         const x1 = bx(e.s), big = e.e >= BIG - 1, x2 = big ? W + 40 : bx(e.e);
         if (x2 < GUT - 2 || x1 > W) continue;
-        const sel = S.selEv && S.selEv.ev === e;
+        const sel = S.selEv && (S.selEv.ev === e || (MEV.has(S.selEv.ev) && MEV.has(e)));
         ctx.globalAlpha = dim ? .42 : 1;
         if (x2 - x1 > 0.5) { ctx.fillStyle = col; ctx.globalAlpha *= sel ? .28 : .13; ctx.fillRect(x1, top + 3, x2 - x1, rh - 6); ctx.globalAlpha = dim ? .42 : 1; }
         ctx.strokeStyle = sel ? CV.sel : col; ctx.lineWidth = sel ? 2.2 : 1.6; ctx.beginPath();
@@ -2031,6 +2073,56 @@ function createEvent(prop, beat) {
   const ev = mkEv(b, e, v, v, 1); arr.push(ev); return ev;
 }
 
+/* ===================== 事件批量选择 ===================== */
+let MEV = new Map(), evClip = [];          // MEV: 事件对象 → {ev, prop, layer}；S.selEv 是其中的主选项
+function evSel() {
+  if (!S.selEv) return [];
+  if (!MEV.has(S.selEv.ev)) return [S.selEv];
+  const L = curLine();
+  return [...MEV.values()].filter(q => L.layers[q.layer] && L.layers[q.layer][q.prop].includes(q.ev));
+}
+function setEvSel(list) {
+  MEV = new Map(list.map(q => [q.ev, q]));
+  S.selEv = list.length ? (S.selEv && MEV.get(S.selEv.ev)) || list[0] : null;
+}
+function allEvents() { const out = []; curLine().layers.forEach((ly, layer) => PROPS.forEach(prop => ly[prop].forEach(ev => out.push({ ev, prop, layer })))); return out; }
+function boxEvents(l, r, t, b) {
+  const rh = rowH();
+  return allEvents().filter(q => { const top = HEAD + PROPS.indexOf(q.prop) * rh; return bx(q.ev.e) >= l && bx(q.ev.s) <= r && top + rh - 3 >= t && top + 3 <= b; });
+}
+function evBatch(fn) { const list = evSel(); if (!list.length) return; pushUndo(); for (const q of list) fn(q.ev, q.prop); touch(); renderInsp(); }
+const evVal = (prop, v) => prop === 'alpha' ? clamp(v, 0, 255) : v;
+function evShift(list, db) { const d = Math.max(db, -Math.min(...list.map(q => q.ev.s))); for (const q of list) { q.ev.s += d; q.ev.e += d; } }
+function copyEvents() { const list = evSel(); if (!list.length) return; evClip = list.map(q => ({ prop: q.prop, layer: q.layer, ev: JSON.parse(JSON.stringify(q.ev)) })); toast('已复制 ' + evClip.length + ' 个事件'); }
+function pasteEvents() {
+  if (!evClip.length) { toast('还没有复制过事件'); return; }
+  pushUndo(); const base = Math.min(...evClip.map(c => c.ev.s)), at = Math.max(0, snapB(curBeat())), L = curLine(), out = [];
+  for (const c of evClip) {
+    const ev = JSON.parse(JSON.stringify(c.ev)), layer = L.layers[c.layer] ? c.layer : 0, len = ev.e - ev.s; ev.s = ev.s - base + at; ev.e = ev.s + len;
+    carveEvents(L.layers[layer][c.prop], ev.s, ev.e); L.layers[layer][c.prop].push(ev); out.push({ ev, prop: c.prop, layer });
+  }
+  S.selEv = null; setEvSel(out); touch(); selChanged(); toast('已粘贴 ' + out.length + ' 个事件（覆盖同时段的旧事件，可撤销）');
+}
+function evBatchPanel(list) {
+  const props = [...new Set(list.map(q => q.prop))], one = props.length === 1 ? props[0] : null, body = [];
+  body.push(h('p', { class: 'hint' }, '已选 ' + list.length + ' 个事件（' + props.map(p => PROP_ZH[p] + ' ' + list.filter(q => q.prop === p).length).join('、') + '）。下面的修改对全部生效；在音轨里拖动任意一个可一起移动。'));
+  body.push(fld('整体平移（拍）', inNum(0, v => { if (!v) return; pushUndo(); evShift(evSel(), v); touch(); renderInsp(); }, { step: 0.25 })));
+  body.push(fld('长度全部设为', inNum(list[0].ev.e - list[0].ev.s, v => evBatch(e => { e.e = e.s + Math.max(0, v); }), { step: 0.25, min: 0 })));
+  if (one) {
+    body.push(fld('数值整体加减', inNum(0, v => { if (v) evBatch((e, p) => { e.a = evVal(p, e.a + v); e.b = evVal(p, e.b + v); }); })));
+    body.push(fld('数值整体倍率', inNum(1, v => { if (v !== 1) evBatch((e, p) => { e.a = evVal(p, Math.round(e.a * v * 1000) / 1000); e.b = evVal(p, Math.round(e.b * v * 1000) / 1000); }); }, { step: 0.1 })));
+    body.push(fld('起始值全部设为', inNum(list[0].ev.a, v => evBatch((e, p) => { e.a = evVal(p, v); }))));
+    body.push(fld('结束值全部设为', inNum(list[0].ev.b, v => evBatch((e, p) => { e.b = evVal(p, v); }))));
+  } else body.push(h('p', { class: 'hint' }, '只选同一种事件时，可以批量改数值。'));
+  if (props.some(p => p !== 'speed')) body.push(fld('缓动全部设为', inSel([[0, '（不改）']].concat(EASE_NAMES.map((n, i) => [i, i + ' ' + n]).slice(1)), 0, v => { if (+v) evBatch((e, p) => { if (p === 'speed') return; e.ease = +v; if (e.ex) { e.ex.bezier = 0; e.ex.easingLeft = 0; e.ex.easingRight = 1; } }); })));
+  body.push(h('div', { class: 'btnrow' },
+    h('button', { onclick: () => evBatch((e) => { const t = e.a; e.a = e.b; e.b = t; }) }, '首尾数值互换'),
+    h('button', { onclick: copyEvents }, '复制'),
+    h('button', { onclick: pasteEvents }, '粘贴到播放头'),
+    h('button', { class: 'danger', onclick: deleteSelection }, '删除')));
+  return body;
+}
+
 /* ===================== 指针交互 ===================== */
 function pt(e) { const r = cv_tl.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; return S.vert ? { x: py, y: px } : { x: px, y: py }; }
 function selChanged() { renderInsp(); }
@@ -2045,7 +2137,7 @@ function onDown(e) {
   if (x < GUT) return;
   const ih = hitImgStrip(x, y);
   if (ih) {   // 音轨图片小点条：点选 + 拖动移时间 / 拖两端拉长短（只调时间，不改大小）
-    S.selLine = ih.i; S.selFx = -1; S.selNotes.clear(); S.selEv = null; S.layer = clamp(S.layer, 0, ih.L.layers.length - 1); S.open.texfx = true; syncLineSel();
+    S.selLine = ih.i; S.selFx = -1; S.selNotes.clear(); S.selEv = null; S.layer = clamp(S.layer, 0, ih.L.layers.length - 1); S.open.texfx = true; S.itab = 'sel'; syncLineSel();
     const cb = curBeat(); if (cb < ih.sp.s || cb > ih.sp.e) seek(secOfBeat(ih.sp.s + Math.min(0.3, (ih.sp.e - ih.sp.s) / 2)));
     D = { k: 'imgspan', part: ih.part, L: ih.L, sp0: { s: ih.sp.s, e: ih.sp.e }, state0: JSON.stringify({ layers: ih.L.layers, extra: ih.L.extra }), x0: x, undone: false, started: false };
     renderInsp(); return;
@@ -2082,7 +2174,15 @@ function downNotes(x, y, e) {
 function downEvents(x, y, e) {
   const hit = hitEvent(x, y);
   if (hit) {
-    S.layer = hit.li; syncLayerSel(); S.selEv = { ev: hit.e, layer: hit.li, prop: hit.prop }; S.selNotes.clear();
+    const item = { ev: hit.e, layer: hit.li, prop: hit.prop }, cur = evSel(), inSet = cur.some(q => q.ev === hit.e);
+    if (e.shiftKey) { setEvSel(inSet ? cur.filter(q => q.ev !== hit.e) : cur.concat(item)); S.selNotes.clear(); selChanged(); return; }
+    S.layer = hit.li; syncLayerSel(); S.selNotes.clear();
+    if (inSet && cur.length > 1) {   // 拖动多选里的任意一个：整组一起动
+      S.selEv = cur.find(q => q.ev === hit.e);
+      D = { k: 'emulti', part: hit.part, prop: hit.prop, dom: rowDomain(hit.prop), list: cur, orig: cur.map(q => ({ q, s: q.ev.s, e: q.ev.e, a: q.ev.a, b: q.ev.b })), x0: x, y0: y, undone: false, started: false };
+      selChanged(); return;
+    }
+    MEV = new Map(); S.selEv = item;
     const dom = rowDomain(hit.prop);
     D = { k: 'ev' + hit.part, ev: hit.e, prop: hit.prop, dom, orig: { s: hit.e.s, e: hit.e.e, a: hit.e.a, b: hit.e.b }, x0: x, y0: y, undone: false, started: false };
     selChanged(); return;
@@ -2090,7 +2190,11 @@ function downEvents(x, y, e) {
   const row = Math.floor((y - HEAD) / rowH()); if (row < 0 || row > 4) return;
   const now = performance.now(), lc = S.lastEmpty;
   if (!(lc && now - lc.t < 450 && lc.row === row && Math.hypot(x - lc.x, y - lc.y) < 16)) {   // 单击只取消选择，双击才新建
-    S.lastEmpty = { t: now, x, y, row }; if (S.selEv) { S.selEv = null; selChanged(); } return;
+    S.lastEmpty = { t: now, x, y, row };
+    const base = e.shiftKey ? evSel() : [];
+    if (S.selEv && !e.shiftKey) { S.selEv = null; MEV = new Map(); selChanged(); }
+    if (S.tool === 'select') D = { k: 'ebox', x0: x, y0: y, x1: x, y1: y, base };
+    return;
   }
   S.lastEmpty = null;
   pushUndo(); const prop = PROPS[row], ev = createEvent(prop, xb(x));
@@ -2105,6 +2209,21 @@ function onMove(e) {
     D.x1 = x; D.y1 = y; const l = Math.min(D.x0, x), r = Math.max(D.x0, x), t = Math.min(D.y0, y), b = Math.max(D.y0, y), set = new Set(D.base);
     for (const n of curLine().notes) { const q = noteRect(n); if (q.r >= l && q.l <= r && q.b >= t && q.t <= b) set.add(n); }
     S.selNotes = set; return;
+  }
+  if (D.k === 'ebox') {
+    D.x1 = x; D.y1 = y; if (Math.hypot(x - D.x0, y - D.y0) < 4) return;
+    const got = boxEvents(Math.min(D.x0, x), Math.max(D.x0, x), Math.min(D.y0, y), Math.max(D.y0, y)), seen = new Set(D.base.map(q => q.ev));
+    setEvSel(D.base.concat(got.filter(q => !seen.has(q.ev)))); return;
+  }
+  if (D.k === 'emulti') {
+    if (!D.started && Math.hypot(x - D.x0, y - D.y0) < 3) return; D.started = true;
+    if (!D.undone) { pushUndo(); D.undone = true; }
+    for (const o of D.orig) Object.assign(o.q.ev, { s: o.s, e: o.e, a: o.a, b: o.b });
+    if (D.part === 'a' || D.part === 'b') {   // 拖端点：同一种事件的数值一起加减
+      const rh = rowH(), span = D.dom[1] - D.dom[0], dv = (S.vert ? 1 : -1) * (y - D.y0) / (rh - 16) * span * (e.shiftKey ? 0.1 : 1), r = Math.round(dv * 10) / 10;
+      for (const o of D.orig) if (o.q.prop === D.prop) { o.q.ev.a = evVal(D.prop, o.a + r); o.q.ev.b = evVal(D.prop, o.b + r); }
+    } else evShift(D.list, snapB(xb(x), e) - snapB(xb(D.x0), e));
+    touch(); return;
   }
   if (D.k === 'imgspan') {
     if (!D.started && Math.abs(x - D.x0) < 3) return; D.started = true;
@@ -2261,7 +2380,7 @@ function initStageEdit() {
       if (S.tool !== 'tap' && S.tool !== 'hold' && S.tool !== 'flick' && S.tool !== 'drag') {
         const ti = hitFxLine(p.x, p.y);
         if (ti >= 0) { const L = S.chart.lines[ti]; try { cv_stage.setPointerCapture(e.pointerId); } catch (x) { } if (S.playing) pause();
-          S.selLine = ti; S.selFx = -1; S.selNotes.clear(); S.selEv = null; S.layer = clamp(S.layer, 0, L.layers.length - 1); S.open.texfx = true; S.open.textfx = true; syncLineSel(); renderInsp();
+          S.selLine = ti; S.selFx = -1; S.selNotes.clear(); S.selEv = null; S.layer = clamp(S.layer, 0, L.layers.length - 1); S.open.texfx = true; S.open.textfx = true; S.itab = 'sel'; syncLineSel(); renderInsp();
           const secEl = document.getElementById(hasText(L) && !hasTex(L) ? 'sec-textfx' : 'sec-texfx'); if (secEl) setTimeout(() => secEl.scrollIntoView({ block: 'nearest' }), 30);
           TD = { kind: 'tex', x0: p.x, y0: p.y, L, orig: texMoveOrig(L), undone: false, moved: false }; return; }
         const fi = hitFx(p.x, p.y); if (fi >= 0) { const f = S.chart.fx[fi]; cv_stage.setPointerCapture(e.pointerId); if (S.playing) pause(); S.selFx = fi; S.selNotes.clear(); renderInsp(); TD = { x0: p.x, y0: p.y, f, tx: f.x, ty: f.y, undone: false }; return; } }
@@ -2317,13 +2436,14 @@ function initStageEdit() {
 /* ===================== 键盘 ===================== */
 function deleteSelection() {
   if (S.tab === 'events' && S.selEv) {
-    pushUndo(); const arr = curLine().layers[S.selEv.layer][S.selEv.prop]; arr.splice(arr.indexOf(S.selEv.ev), 1); S.selEv = null; touch(); selChanged();
+    const list = evSel(); pushUndo(); for (const q of list) { const arr = curLine().layers[q.layer][q.prop], i = arr.indexOf(q.ev); if (i >= 0) arr.splice(i, 1); } S.selEv = null; MEV = new Map(); touch(); selChanged(); if (list.length > 1) toast('已删除 ' + list.length + ' 个事件（可撤销）');
   } else if (S.selNotes.size) {
     pushUndo(); const L = curLine(); L.notes = L.notes.filter(n => !S.selNotes.has(n)); S.selNotes.clear(); touch(); selChanged();
   }
 }
-function copyNotes() { if (!S.selNotes.size) return; S.clip = JSON.parse(JSON.stringify([...S.selNotes])); toast('已复制 ' + S.clip.length + ' 个音符'); }
+function copyNotes() { if (S.tab === 'events') return copyEvents(); if (!S.selNotes.size) return; S.clip = JSON.parse(JSON.stringify([...S.selNotes])); toast('已复制 ' + S.clip.length + ' 个音符'); }
 function pasteNotes() {
+  if (S.tab === 'events') return pasteEvents();
   if (!S.clip.length) return; pushUndo();
   const base = Math.min(...S.clip.map(n => n.s)), at = Math.max(0, snapB(curBeat())); S.selNotes = new Set();
   for (const c of S.clip) { const n = JSON.parse(JSON.stringify(c)), len = n.e - n.s; n.s = n.s - base + at; n.e = n.s + len; curLine().notes.push(n); S.selNotes.add(n); }
@@ -2382,7 +2502,7 @@ document.addEventListener('pointerdown', e => { if (ctxEl && !ctxEl.contains(e.t
   for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, cancel);
 })();
 function setTool(t) { S.tool = t; $$('#toolSeg button').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); if (t !== 'select' && t !== 'pan') setTab('notes'); }
-function setTab(t) { S.tab = t; $$('#tabSeg button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('#layerLab').hidden = t !== 'events'; $('#xsnapLab').hidden = t !== 'notes'; $('#sideSeg').hidden = t !== 'notes'; $('#tlHint').textContent = t === 'notes' ? '点击放置 · 右键删除 · 长按：粘贴/复制/删除 · Alt 关闭吸附 · 滚轮平移' : '双击空白新建事件 · 拖圆点改值 · 拖两端改长度 · 右键删除'; }
+function setTab(t) { S.tab = t; $$('#tabSeg button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('#layerLab').hidden = t !== 'events'; $('#xsnapLab').hidden = t !== 'notes'; $('#sideSeg').hidden = t !== 'notes'; $('#tlHint').textContent = t === 'notes' ? '点击放置 · 右键删除 · 长按：粘贴/复制/删除 · Alt 关闭吸附 · 滚轮平移' : '空白处滑动框选 · 拖任一选中项整组移动 · 双击新建 · 右键删除'; }
 window.addEventListener('keydown', e => {
   const tg = (e.target.tagName || '').toLowerCase(), typing = tg === 'input' || tg === 'textarea' || tg === 'select';
   if (modalEl) { if (e.key === 'Escape') closeModal(); return; }
@@ -2393,7 +2513,7 @@ window.addEventListener('keydown', e => {
     else if (!typing && k === 'c') { e.preventDefault(); copyNotes(); }
     else if (!typing && k === 'x') { e.preventDefault(); copyNotes(); deleteSelection(); }
     else if (!typing && k === 'v') { e.preventDefault(); pasteNotes(); }
-    else if (!typing && k === 'a') { e.preventDefault(); S.selNotes = new Set(curLine().notes); S.selEv = null; selChanged(); }
+    else if (!typing && k === 'a') { e.preventDefault(); if (S.tab === 'events') { setEvSel(allEvents()); S.selNotes.clear(); } else { S.selNotes = new Set(curLine().notes); S.selEv = null; } selChanged(); }
     return;
   }
   if (typing) return;
@@ -2413,7 +2533,7 @@ window.addEventListener('keydown', e => {
 /* ===================== 检查器 ===================== */
 function sec(key, title, body, def) {
   const open = S.open[key] == null ? def : S.open[key];
-  const d = h('details', { class: 'sec', open }, h('summary', null, title), h('div', { class: 'sec-body' }, body));
+  const d = h('details', { class: 'sec', id: 'sec-' + key, 'data-key': key, open }, h('summary', null, title), h('div', { class: 'sec-body' }, body));
   d.addEventListener('toggle', () => { S.open[key] = d.open; });
   return d;
 }
@@ -2448,6 +2568,8 @@ function secSel() {
       h('button', { onclick: () => { pushUndo(); for (const q of S.selNotes) q.x = -q.x; touch(); renderInsp(); } }, '镜像 X'),
       h('button', { onclick: copyNotes }, '复制'),
       h('button', { class: 'danger', onclick: deleteSelection }, '删除')));
+  } else if (evSel().length > 1) {
+    body.push(...evBatchPanel(evSel()));
   } else if (S.selEv) {
     const { ev, prop } = S.selEv, ed = (fn, re) => v => { pushUndo(); fn(ev, v); touch(); if (re) renderInsp(); };
     const L = curLine();
@@ -2598,7 +2720,7 @@ function secFx() {
     const constEv = v => [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: v, endTime: [1, 0, 1], linkgroup: 0, start: v, startTime: [0, 0, 1] }];
     L.layers[0].moveY = [mkEv(0, 1, 0, 0)];
     L.extra = { Texture: 'line.png', zOrder: 2, extended: { textEvents: [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: txt, endTime: toTri(b + 4), linkgroup: 0, start: txt.slice(0, 1), startTime: toTri(b) }], scaleXEvents: constEv(1), scaleYEvents: constEv(1) } };
-    ch.lines.push(L); S.open.textfx = true; touch(); selectLine(ch.lines.length - 1); toast('已新增文字线，可在预览画面里点选拖动'); } }, '新增文字线…');
+    ch.lines.push(L); S.open.textfx = true; S.itab = 'sel'; touch(); selectLine(ch.lines.length - 1); toast('已新增文字线，可在预览画面里点选拖动'); } }, '新增文字线…');
   const body = [h('p', { class: 'hint' }, '「新增插图/特效」生成和小花同类的图片特效线（可多张）：预览点选拖动、拖角调大小，音轨顶部图片小点条拖动移时间/拖两端拉长短。「新增文字线」和字幕同类。固定图片是旧式全程显示，预览拖角调大小。'), chips, h('div', { class: 'btnrow' }, addLine, add, addText, f ? h('button', { class: 'danger', onclick: () => { pushUndo(); ch.fx.splice(S.selFx, 1); S.selFx = Math.min(S.selFx, ch.fx.length - 1); touch(); renderInsp(); } }, '删除') : null)];
   if (f) {
     const up = (k, lo, hi) => v => { pushUndo(); f[k] = clamp(v, lo, hi); touch(); };
@@ -2656,9 +2778,21 @@ function secKeys() {
   const rows = KEY_ROWS;
   return sec('keys', '快捷键', h('dl', { class: 'keys' }, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)])), false);
 }
+/* 预览下方的检查器：按页签分组，一次只显示一组，组内按高度自动分栏 */
+const ITABS = [['sel', '选中', ['sel', 'texfx', 'textfx']], ['line', '判定线', ['lines', 'motion']], ['fx', '图片与素材', ['fx', 'assets']], ['chart', '谱面信息', ['meta', 'bpm']], ['tool', '分析与快捷键', ['drums', 'keys']]];
+function layoutInsp(el, secs) {
+  const sig = S.selNotes.size ? 'n' : S.selEv ? 'e' : '';
+  if (sig && sig !== S.itabSig) S.itab = 'sel';        // 刚选中了音符或事件：跳到“选中”页
+  S.itabSig = sig;
+  const cur = ITABS.find(t => t[0] === S.itab) || ITABS[0]; S.itab = cur[0];
+  const show = secs.filter(d => cur[2].includes(d.dataset.key));
+  for (const d of show) if (S.open[d.dataset.key] !== false) d.open = true;
+  const bar = h('div', { class: 'itabs', role: 'tablist' }, ...ITABS.map(t => h('button', { class: 'itab' + (t === cur ? ' on' : ''), role: 'tab', 'aria-selected': String(t === cur), onclick: () => { S.itab = t[0]; renderInsp(); $('#insp').scrollTop = 0; } }, t[1])));
+  el.replaceChildren(bar, h('div', { class: 'ibody' + (show.length === 1 ? ' solo' : '') }, ...show));
+}
 function renderInsp() {
   const el = $('#insp'), sc = el.scrollTop;
-  el.replaceChildren(...[secSel(), secTexFx(), secTextFx(), secLines(), secFx(), secMeta(), secBpm(), secMotion(), secAssets(), secDrums(), secKeys()].filter(Boolean)); el.scrollTop = sc;
+  layoutInsp(el, [secSel(), secTexFx(), secTextFx(), secLines(), secFx(), secMeta(), secBpm(), secMotion(), secAssets(), secDrums(), secKeys()].filter(Boolean)); el.scrollTop = sc;
 }
 
 /* ===================== 顶栏 / 工具栏同步 ===================== */
@@ -2909,24 +3043,27 @@ function openExport() {
 /* ===================== 设置 / 使用说明 ===================== */
 const KEY_ROWS = [['空格', '播放 / 暂停'], ['V · H', '选择 · 平移工具'], ['1 2 3 4', 'Tap · Hold · Flick · Drag'], ['S', '切换上 / 下侧'], ['Tab', '音符 ⇄ 事件'], ['← →', '按吸附步进（Shift 整拍）'], ['Ctrl+Z / Y', '撤销 / 重做'], ['Ctrl+C / V / X', '复制 / 粘贴 / 剪切音符'], ['Ctrl+A', '全选音符'], ['Delete', '删除选中'], ['预览里拖音符', '横向改 X、纵向改时间'], ['Alt（拖动时）', '临时关闭吸附'], ['Shift（拖圆点）', '数值精调']];
 const CFG_KEY = 'phira-settings';
-const CFG_DEF = { fps: 0, dprStage: 2, dprTL: 2, hitFx: true, hitVol: 0.9, noteScale: 1, showHud: true, showFps: false, accent: '#ffd866', theme: 'auto', lpMs: 520, fxScale: 1.7, vert: true, autoDrum: false, skin: true, lineW: 1, showPath: true, pathBeats: 8, pure: false };
+const CFG_DEF = { fps: 0, dprStage: 2, dprTL: 2, hitFx: true, hitVol: 0.9, noteScale: 1, showHud: true, showFps: false, accent: 'auto', theme: 'auto', lpMs: 520, fxScale: 1.7, vert: true, autoDrum: false, skin: true, lineW: 1, showPath: true, pathBeats: 8, pure: false };
 const CFG = Object.assign({}, CFG_DEF);
 try { Object.assign(CFG, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) { }
+// 旧版本默认是黄色并已存进设置，这里只迁移一次；之后自己选黄色会保留
+if (!CFG.accentV) { if (String(CFG.accent).toLowerCase() === '#ffd866') CFG.accent = 'auto'; CFG.accentV = 2; }
+const accentColor = () => /^#[0-9a-f]{6}$/i.test(CFG.accent) ? CFG.accent : (isLightTheme() ? '#2b2e36' : '#f2f3f6');   // auto：亮色主题用灰黑，暗色主题用白
 function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) { } }
 const isLightTheme = () => { const t = document.documentElement.getAttribute('data-theme'); return t ? t === 'light' : matchMedia('(prefers-color-scheme: light)').matches; };
 function applyAccent() {
-  const root = document.documentElement, c = /^#[0-9a-f]{6}$/i.test(CFG.accent) ? CFG.accent : CFG_DEF.accent;
+  const root = document.documentElement, c = accentColor();
   const r = parseInt(c.slice(1, 3), 16), g = parseInt(c.slice(3, 5), 16), b = parseInt(c.slice(5, 7), 16), lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   root.style.setProperty('--accent', c); root.style.setProperty('--accent-ink', lum > 0.55 ? '#1a1400' : '#ffffff');
-  root.style.setProperty('--accent-text', isLightTheme() ? 'rgb(' + Math.round(r * .6) + ',' + Math.round(g * .6) + ',' + Math.round(b * .6) + ')' : c);
+  root.style.setProperty('--accent-text', isLightTheme() && CFG.accent !== 'auto' ? 'rgb(' + Math.round(r * .6) + ',' + Math.round(g * .6) + ',' + Math.round(b * .6) + ')' : c);
 }
 function applyCfg() {
-  const root = document.documentElement, c = /^#[0-9a-f]{6}$/i.test(CFG.accent) ? CFG.accent : CFG_DEF.accent;
+  { const root = document.documentElement, cur = root.getAttribute('data-theme');   // 只在确实变化时才写属性，否则会和主题观察器互相触发导致死循环
+    if (CFG.theme === 'auto') { if (cur !== null) root.removeAttribute('data-theme'); } else if (cur !== CFG.theme) root.setAttribute('data-theme', CFG.theme); }
+  const root = document.documentElement, c = accentColor();
   const r = parseInt(c.slice(1, 3), 16), g = parseInt(c.slice(3, 5), 16), b = parseInt(c.slice(5, 7), 16), lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   root.style.setProperty('--accent', c); root.style.setProperty('--accent-ink', lum > 0.55 ? '#1a1400' : '#ffffff');
-  root.style.setProperty('--accent-text', isLightTheme() ? 'rgb(' + Math.round(r * .6) + ',' + Math.round(g * .6) + ',' + Math.round(b * .6) + ')' : c);
-  const cur = root.getAttribute('data-theme');   // 只在确实变化时才写属性，否则会和主题观察器互相触发导致死循环
-  if (CFG.theme === 'auto') { if (cur !== null) root.removeAttribute('data-theme'); } else if (cur !== CFG.theme) root.setAttribute('data-theme', CFG.theme);
+  root.style.setProperty('--accent-text', isLightTheme() && CFG.accent !== 'auto' ? 'rgb(' + Math.round(r * .6) + ',' + Math.round(g * .6) + ',' + Math.round(b * .6) + ')' : c);
   SKIN.on = !!CFG.skin; const ts = $('#tSkin'); if (ts) ts.checked = SKIN.on; syncPureUi();
 }
 function applyCfgLayout() { applyLay(); }
@@ -2938,8 +3075,9 @@ function openSettings() {
   const rng = (key, min, max, step, fmt, after) => { const o = h('span', { class: 'set-val' }, fmt(CFG[key])), i = h('input', { type: 'range', min, max, step }); i.value = CFG[key]; i.oninput = () => { CFG[key] = +i.value; o.textContent = fmt(CFG[key]); live(); if (after) after(); }; return h('div', { class: 'set-rng' }, i, o); };
   const grp = (t, ...rows) => h('div', { class: 'set-grp' }, h('h4', null, t), ...rows);
   const swatches = h('div', { class: 'set-sw' });
-  const drawSw = () => { swatches.replaceChildren(...['#ffd866', '#6ab7ff', '#ff7a9c', '#7ee787', '#c39bff', '#ff9f5a'].map(c => h('button', { class: 'sw' + (CFG.accent.toLowerCase() === c ? ' on' : ''), style: 'background:' + c, title: c, onclick: () => { CFG.accent = c; live(); drawSw(); } })));
-    const ci = h('input', { type: 'color', class: 'sw-c', title: '自定义颜色' }); ci.value = CFG.accent; ci.oninput = () => { CFG.accent = ci.value; live(); }; ci.onchange = drawSw; swatches.append(ci); };
+  const drawSw = () => { swatches.replaceChildren(...['#ffd866', '#6ab7ff', '#ff7a9c', '#7ee787', '#c39bff', '#ff9f5a'].map(c => h('button', { class: 'sw' + (String(CFG.accent).toLowerCase() === c ? ' on' : ''), style: 'background:' + c, title: c, onclick: () => { CFG.accent = c; live(); drawSw(); } })));
+    swatches.prepend(h('button', { class: 'sw' + (CFG.accent === 'auto' ? ' on' : ''), style: 'background:linear-gradient(135deg,#2b2e36 50%,#f2f3f6 50%)', title: '跟随主题（亮色灰黑 / 暗色白）', onclick: () => { CFG.accent = 'auto'; live(); drawSw(); } }));
+    const ci = h('input', { type: 'color', class: 'sw-c', title: '自定义颜色' }); ci.value = accentColor(); ci.oninput = () => { CFG.accent = ci.value; live(); }; ci.onchange = drawSw; swatches.append(ci); };
   drawSw();
   const preset = (name, o) => h('button', { onclick: () => { Object.assign(CFG, o); live(); applyCfgLayout(); closeModal(); openSettings(); toast('已应用：' + name); } }, name);
   const dpr = window.devicePixelRatio || 1;
@@ -3058,6 +3196,21 @@ function motionGen() {
       out.moveX.push(mkEv(s, e, r6(cx + M.rx * Math.cos(ta)), r6(cx + M.rx * Math.cos(tb)), exE));
       out.moveY.push(mkEv(s, e, r6(cy + M.ry * Math.sin(ta)), r6(cy + M.ry * Math.sin(tb)), eyE));
     }
+  } else if (M.mode === 'path') {
+    const pts = M.path || [];
+    if (pts.length > 1) {
+      const N = M.seg || 32, r3 = v => Math.round(v * 1000) / 1000, D = [0];
+      for (let i = 1; i < pts.length; i++) D[i] = D[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      const at = f => {   // 按路程取点；回弹类缓动超出 0–1 时沿首尾方向延伸
+        const d = f * D[D.length - 1]; let i = 1; while (i < pts.length - 1 && D[i] < d) i++;
+        const k = (d - D[i - 1]) / ((D[i] - D[i - 1]) || 1), p = pts[i - 1], q = pts[i]; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+      };
+      const other = (key, t) => S.chart.lines[S.selLine].layers.reduce((v, l) => l === ly ? v : v + (evalEvents(l[key], t) || 0), 0);   // 抵消其它事件层，让线正好走在画的位置上
+      for (let k = 0; k < N; k++) {
+        const s = t0 + len * k / N, e = t0 + len * (k + 1) / N, A = at(evEase({ ease: M.pe || 1 }, k / N)), B = at(evEase({ ease: M.pe || 1 }, (k + 1) / N));
+        ['moveX', 'moveY'].forEach((key, j) => out[key].push(mkEv(s, e, r3(A[j] - other(key, s)), r3(B[j] - other(key, e - 1e-4)), 1)));
+      }
+    }
   } else {
     const b0 = v0(M.prop), N = Math.max(1, Math.round(M.cycles * 4)), r6 = v => Math.round(v * 1e6) / 1e6;
     for (let k = 0; k < N; k++) {
@@ -3079,6 +3232,7 @@ function carveEvents(arr, t0, t1) {   // 清出 [t0,t1] 区间：区间内的事
   arr.length = 0; arr.push(...res);
 }
 async function applyMotion() {
+  if (MOT.mode === 'path' && !(MOT.path && MOT.path.length > 1)) { toast('先在画板上画一条路线'); return; }
   const g = motionGen(), keys = Object.keys(g.out).filter(k => g.out[k].length);
   if (g.t1 - g.t0 < 1 / 16) { toast('长度太短'); return; }
   const over = keys.reduce((s, k) => s + g.ly[k].filter(e => e.e > g.t0 && e.s < g.t1).length, 0);
@@ -3103,13 +3257,33 @@ function drawMotionPreview(cv) {
   x.fillStyle = '#7ee787'; x.beginPath(); x.arc(sx(pts[0]), sy(pts[0]), 4, 0, 6.2832); x.fill();
   x.fillStyle = '#ff6c88'; x.beginPath(); x.arc(sx(pts[N]), sy(pts[N]), 4, 0, 6.2832); x.fill();
 }
+function smoothPath(P) { return P.length < 3 ? P : P.map((p, i) => (i === 0 || i === P.length - 1) ? p : [0, 1].map(j => Math.round((P[i - 1][j] + 2 * p[j] + P[i + 1][j]) / 4))); }
+function motionPad() {
+  const M = MOT, cv = h('canvas', { width: 900, height: 600, class: 'mot-pad' }), x = cv.getContext('2d');
+  cv.style.cssText = 'display:block;width:100%;max-width:420px;aspect-ratio:3/2;touch-action:none;cursor:crosshair;border:1px solid var(--line);border-radius:4px;background:rgba(128,140,160,.12)';
+  const sx = v => (v / 1350 + .5) * 900, sy = v => (.5 - v / 900) * 600;
+  const draw = () => {
+    const P = M.path || [], acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#888';
+    x.clearRect(0, 0, 900, 600); x.strokeStyle = 'rgba(128,140,160,.3)'; x.lineWidth = 2; x.beginPath(); x.moveTo(450, 0); x.lineTo(450, 600); x.moveTo(0, 300); x.lineTo(900, 300); x.stroke();
+    if (!P.length) return;
+    x.strokeStyle = acc; x.lineWidth = 5; x.lineJoin = x.lineCap = 'round'; x.beginPath(); P.forEach((p, i) => i ? x.lineTo(sx(p[0]), sy(p[1])) : x.moveTo(sx(p[0]), sy(p[1]))); x.stroke();
+    for (const [p, c] of [[P[0], '#3fbf6a'], [P[P.length - 1], '#ff4d6e']]) { x.fillStyle = c; x.beginPath(); x.arc(sx(p[0]), sy(p[1]), 12, 0, 6.2832); x.fill(); }
+  };
+  const pos = e => { const r = cv.getBoundingClientRect(); return [Math.round(clamp((e.clientX - r.left) / r.width - .5, -.5, .5) * 1350), Math.round(clamp(.5 - (e.clientY - r.top) / r.height, -.5, .5) * 900)]; };
+  let down = false;
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); down = true; try { cv.setPointerCapture(e.pointerId); } catch (x2) { } M.path = [pos(e)]; draw(); });
+  cv.addEventListener('pointermove', e => { if (!down) return; const p = pos(e), l = M.path[M.path.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) >= 8) { M.path.push(p); draw(); } });
+  const up = () => { if (!down) return; down = false; M.path = smoothPath(M.path); draw(); };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  draw(); return cv;
+}
 function secMotion() {
   const M = MOT; if (M.t0 == null) M.t0 = gridB(curBeat());
   const re = () => renderInsp(), set = (k, cast) => v => { M[k] = cast ? cast(v) : v; re(); };
   const easeRow = (lab, key) => fld(lab, h('div', { class: 'ease-row' }, inSel(EASE_NAMES.map((n, i) => [i, i + ' ' + n]).slice(1), M[key], set(key, Number)), h('button', { title: '图形化选择缓动', onclick: () => openEasePicker(M[key], v => { M[key] = v; re(); }) }, easeThumb(M[key], 34, 22))));
   const body = [
-    h('p', { class: 'hint' }, '在当前判定线、当前事件层上生成弧线、圆周或摆动运动，生成的是普通事件，之后可以在事件页继续修改。'),
-    fld('类型', inSel([['move', '缓动移动（弧线）'], ['circle', '圆周 / 椭圆'], ['swing', '往返摆动']], M.mode, v => { M.mode = v; re(); })),
+    h('p', { class: 'hint' }, '在当前判定线、当前事件层上生成弧线、圆周、摆动或手绘路线运动，生成的是普通事件，之后可以在事件页继续修改。'),
+    fld('类型', inSel([['move', '缓动移动（弧线）'], ['circle', '圆周 / 椭圆'], ['swing', '往返摆动'], ['path', '自定义曲线（手绘）']], M.mode, v => { M.mode = v; re(); })),
     fld('开始拍', h('div', { class: 'ease-row' }, inNum(M.t0, v => { M.t0 = Math.max(0, v); re(); }, { step: 0.25, min: 0 }), h('button', { onclick: () => { M.t0 = gridB(curBeat()); re(); } }, '取播放头'))),
     fld('长度（拍）', inNum(M.len, v => { M.len = Math.max(1 / 16, v); re(); }, { step: 0.5, min: 0.0625 }))
   ];
@@ -3123,11 +3297,16 @@ function secMotion() {
       fld('起始角度', inSel([[0, '0°（右）'], [90, '90°（上）'], [180, '180°（左）'], [270, '270°（下）']], M.a0, set('a0', Number))),
       fld('方向', inSel([['0', '逆时针'], ['1', '顺时针']], M.cw ? '1' : '0', v => { M.cw = v === '1'; re(); })),
       h('p', { class: 'hint' }, '圆心自动取使“起点正好是当前位置”，运动结束后回到起点（整圈时）。'));
+  } else if (M.mode === 'path') {
+    body.push(h('p', { class: 'hint' }, '在下面的画板上按住画一条路线，判定线会沿着它走。绿点是起点，红点是终点；重新画会替换。'), motionPad(),
+      easeRow('速度变化', 'pe'),
+      fld('精细度', inSel([[16, '低（16 段）'], [32, '中（32 段）'], [64, '高（64 段）']], M.seg || 32, set('seg', Number))),
+      h('div', { class: 'btnrow' }, h('button', { onclick: () => { M.path = []; re(); } }, '清除路线'), h('button', { onclick: () => { M.path = smoothPath(M.path || []); re(); } }, '更平滑'), h('button', { onclick: () => { M.path = (M.path || []).slice().reverse(); re(); } }, '反向')));
   } else {
     body.push(fld('作用于', inSel([['moveX', 'X 位置'], ['moveY', 'Y 位置'], ['rotate', '旋转']], M.prop, set('prop'))), fld('幅度', inNum(M.amp, set('amp', Number), { step: 10 })), fld('周期数', inNum(M.cycles, set('cycles', v => Math.max(0.25, Math.round(v * 4) / 4)), { step: 0.5, min: 0.25 })));
   }
   const cvp = h('canvas', { width: 480, height: 280, class: 'mot-prev' }); cvp.style.width = '240px'; cvp.style.height = '140px';
-  body.push(cvp, h('button', { class: 'prim', onclick: applyMotion }, '生成到第 ' + (S.layer + 1) + ' 层'));
+  body.push(M.mode === 'path' ? '' : cvp, h('button', { class: 'prim', onclick: applyMotion }, '生成到第 ' + (S.layer + 1) + ' 层'));
   const d = sec('motion', '曲线运动', body, false); setTimeout(() => { try { drawMotionPreview(cvp); } catch (e) { } }, 0); return d;
 }
 let lastDraw = 0;
@@ -3171,7 +3350,7 @@ function init() {
   if (CFG.theme !== 'auto') document.documentElement.setAttribute('data-theme', CFG.theme);
   applyCfg(); readColors();
   new MutationObserver(() => { readColors(); applyAccent(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); applyAccent(); });
   $('#bTheme').onclick = () => {
     const root = document.documentElement, cur = root.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'), nx = cur === 'dark' ? 'light' : 'dark';
     root.setAttribute('data-theme', nx); CFG.theme = nx; saveCfg(); try { localStorage.setItem('phira-theme', nx); } catch (e) { } readColors(); applyCfg();
