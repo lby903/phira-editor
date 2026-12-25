@@ -1135,6 +1135,12 @@ apply(lang,false);
   var SB_URL = 'https://pkasfdgckqacsjrcvozl.supabase.co';
   var SB_KEY = 'sb_publishable_ZcF_t6eDG2_3c2uFVZ9BCA_IKYxnSu9';
   var SESSION_KEY = 'phira-session-v1';
+  /* 开发者账号：用这个邮箱注册/登录即自动成为开发者（金色徽章 + 编辑器开发者面板）。
+     前端只控制入口显隐；真正的跨用户数据权限靠 Supabase RLS 开发者策略。 */
+  var DEV_EMAIL = 'lby4734@gmail.com';
+  function isDevEmail(email) {
+    return String(email == null ? '' : email).trim().toLowerCase() === DEV_EMAIL;
+  }
 
   function err(code, message) { var e = new Error(message || code); e.code = code; return e; }
   function readSession() {
@@ -1152,7 +1158,9 @@ apply(lang,false);
   function publicUser(u) {
     if (!u) return null;
     var nick = (u.user_metadata && u.user_metadata.nickname) || '';
-    return { username: u.email || '', email: u.email || '', nickname: nick || (u.email || '').split('@')[0] };
+    return { username: u.email || '', email: u.email || '',
+             nickname: nick || (u.email || '').split('@')[0],
+             isDeveloper: isDevEmail(u.email) };
   }
   function emit() {
     try { window.dispatchEvent(new CustomEvent('phira-auth-change', { detail: { user: api.current() } })); } catch (e) {}
@@ -1238,7 +1246,7 @@ apply(lang,false);
     return n;
   }
   function chartRow(r) {
-    return r ? { id: r.id, name: r.name, data: r.data,
+    return r ? { id: r.id, name: r.name, data: r.data, userId: r.user_id || '',
                  createdAt: r.updated_at, updatedAt: r.updated_at } : null;
   }
 
@@ -1360,12 +1368,31 @@ apply(lang,false);
     deleteChart: function (id) {
       return authed('DELETE', '/rest/v1/charts?id=eq.' + encodeURIComponent(id))
         .then(function () {});
+    },
+    /* 当前账号是否为开发者（登录邮箱 === 开发者邮箱，大小写不敏感；同步，await 亦可） */
+    isDeveloper: function () {
+      var u = api.current();
+      return !!(u && u.isDeveloper);
+    },
+    /* 开发者：云端全部用户谱面列表（名称/作者 user_id/更新时间，不含 data）。
+       需 Supabase RLS 开发者策略放行跨用户 select；普通账号直接拒绝，不发请求。 */
+    devListCharts: function () {
+      if (!api.isDeveloper()) throw err('not-developer');
+      return authed('GET', '/rest/v1/charts?select=id,name,user_id,updated_at&order=updated_at.desc')
+        .then(function (rows) { return (rows || []).map(chartRow); });
+    },
+    /* 开发者：删除任意用户的谱面（需 RLS 开发者策略放行跨用户 delete） */
+    devDeleteChart: function (id) {
+      if (!api.isDeveloper()) throw err('not-developer');
+      return authed('DELETE', '/rest/v1/charts?id=eq.' + encodeURIComponent(id))
+        .then(function () {});
     }
   };
 
   /* 统一异步接口：校验错误也走 Promise reject，UI 只需 .catch */
   ['register', 'login', 'logout', 'updateProfile', 'changePassword',
-   'saveChart', 'listCharts', 'getChart', 'renameChart', 'deleteChart'].forEach(function (name) {
+   'saveChart', 'listCharts', 'getChart', 'renameChart', 'deleteChart',
+   'devListCharts', 'devDeleteChart'].forEach(function (name) {
     var fn = api[name];
     api[name] = function () {
       try { return Promise.resolve(fn.apply(api, arguments)); }
@@ -1388,6 +1415,8 @@ apply(lang,false);
 .pa-btn{display:inline-flex;align-items:center;gap:8px;background:transparent;border:1px solid #d8d8d8;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:300;color:var(--ink2);white-space:nowrap;transition:border-color .3s,color .3s}
 .pa-btn:hover{border-color:var(--ink);color:var(--ink)}
 .pa-ava{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:400;flex:none}
+.pa-dev{display:inline-flex;align-items:center;flex:none;background:linear-gradient(135deg,#f6d365,#d4a017);color:#4a3500;border:1px solid #b8860b;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:500;letter-spacing:.04em;line-height:1.5;white-space:nowrap}
+.pa-menu .pa-who .pa-dev{margin-left:6px;vertical-align:1px}
 .pa-menu{position:absolute;top:calc(100% + 10px);right:0;min-width:190px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.10);padding:6px;z-index:120}
 .pa-menu[hidden]{display:none}
 .pa-menu .pa-who{padding:10px 12px 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
@@ -1434,6 +1463,8 @@ apply(lang,false);
       oldPw:'旧密码', newPw:'新密码（至少 6 位）', newNickname:'新昵称',
       renameSub:'昵称会显示在网站与编辑器里。', pwSub:'修改后，下次登录请用新密码。',
       saved:'已保存。', pwSaved:'密码已修改。',
+      developer:'开发者',
+      devRegNote:'开发者邮箱 lby4734@gmail.com 用该邮箱注册即自动成为开发者。',
       note:'云端账号，跨设备同步：iPad / 手机 / 电脑登录同一邮箱即可互通。',
       working:'请稍候…',
       err:{ 'username-required':'请填写邮箱。','username-invalid':'邮箱格式不正确。',
@@ -1442,6 +1473,7 @@ apply(lang,false);
         'nickname-required':'请填写昵称。','nickname-long':'昵称最多 24 个字符。',
         'old-password-wrong':'旧密码不正确。','not-logged-in':'登录已失效，请重新登录。',
         'network':'网络连接失败，请检查网络后重试。','server':'云端服务出错，请稍后重试。',
+        'not-developer':'只有开发者账号能这样做。',
         'storage':'浏览器不允许本地存储（可能是无痕模式），无法保持登录。' } },
     en: { login:'Log in', register:'Sign up', username:'Email', password:'Password', nickname:'Nickname',
       usernamePh:'you@example.com', passwordPh:'At least 6 characters', nicknamePh:'Display name (optional)',
@@ -1452,6 +1484,8 @@ apply(lang,false);
       oldPw:'Current password', newPw:'New password (6+ characters)', newNickname:'New nickname',
       renameSub:'Your nickname shows on this site and in the editor.', pwSub:'Use the new password next time you log in.',
       saved:'Saved.', pwSaved:'Password updated.',
+      developer:'Developer',
+      devRegNote:'Developer email lby4734@gmail.com — signing up with it automatically grants developer status.',
       note:'Cloud account, synced across devices: log in with the same email on iPad, phone or computer.',
       working:'Please wait…',
       err:{ 'username-required':'Please enter your email.','username-invalid':'That email address looks invalid.',
@@ -1460,6 +1494,7 @@ apply(lang,false);
         'nickname-required':'Please enter a nickname.','nickname-long':'Nickname can be at most 24 characters.',
         'old-password-wrong':'Current password is incorrect.','not-logged-in':'Session expired — please log in again.',
         'network':'Network failed — check your connection and try again.','server':'Cloud service error — please try again later.',
+        'not-developer':'Only the developer account can do that.',
         'storage':'Local storage is unavailable (private browsing?), so login cannot persist.' } }
   };
   function lang() { return window.__lang === 'en' ? 'en' : 'zh'; }
@@ -1485,11 +1520,12 @@ apply(lang,false);
       return;
     }
     var initial = Array.from(u.nickname || u.username)[0] || '?';
+    var devBadge = u.isDeveloper ? '<span class="pa-dev">' + esc(L.developer) + '</span>' : '';
     wrap.innerHTML =
       '<button type="button" class="pa-btn" id="paUserBtn" aria-haspopup="true">' +
-        '<span class="pa-ava">' + esc(initial) + '</span><span class="pa-nick">' + esc(u.nickname) + '</span></button>' +
+        '<span class="pa-ava">' + esc(initial) + '</span><span class="pa-nick">' + esc(u.nickname) + '</span>' + devBadge + '</button>' +
       '<div class="pa-menu" id="paMenu" hidden>' +
-        '<div class="pa-who"><b>' + esc(u.nickname) + '</b><span>@' + esc(u.username) + '</span></div>' +
+        '<div class="pa-who"><b>' + esc(u.nickname) + devBadge + '</b><span>@' + esc(u.username) + '</span></div>' +
         '<button type="button" data-act="rename">' + esc(L.rename) + '</button>' +
         '<button type="button" data-act="password">' + esc(L.changePw) + '</button>' +
         '<button type="button" data-act="logout">' + esc(L.logout) + '</button>' +
@@ -1550,7 +1586,8 @@ apply(lang,false);
       '<div class="pa-ok' + (state.ok ? ' show' : '') + '">' + esc(state.ok) + '</div>' +
       body +
       '<button type="button" class="pa-go" id="paGo">' + esc(goLabel) + '</button>' +
-      '<p class="pa-note">' + esc(L.note) + '</p></div>';
+      '<p class="pa-note">' + esc(L.note) +
+      (m === 'register' ? '<br>' + esc(L.devRegNote) : '') + '</p></div>';
     if (!modal) {
       modal = document.createElement('div');
       modal.className = 'pa-ov'; modal.id = 'paModal';

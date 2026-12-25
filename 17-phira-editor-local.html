@@ -3641,6 +3641,12 @@ window.__phiraEditorBridge = {
   var SB_URL = 'https://pkasfdgckqacsjrcvozl.supabase.co';
   var SB_KEY = 'sb_publishable_ZcF_t6eDG2_3c2uFVZ9BCA_IKYxnSu9';
   var SESSION_KEY = 'phira-session-v1';
+  /* 开发者账号：用这个邮箱注册/登录即自动成为开发者（金色徽章 + 编辑器开发者面板）。
+     前端只控制入口显隐；真正的跨用户数据权限靠 Supabase RLS 开发者策略。 */
+  var DEV_EMAIL = 'lby4734@gmail.com';
+  function isDevEmail(email) {
+    return String(email == null ? '' : email).trim().toLowerCase() === DEV_EMAIL;
+  }
 
   function err(code, message) { var e = new Error(message || code); e.code = code; return e; }
   function readSession() {
@@ -3658,7 +3664,9 @@ window.__phiraEditorBridge = {
   function publicUser(u) {
     if (!u) return null;
     var nick = (u.user_metadata && u.user_metadata.nickname) || '';
-    return { username: u.email || '', email: u.email || '', nickname: nick || (u.email || '').split('@')[0] };
+    return { username: u.email || '', email: u.email || '',
+             nickname: nick || (u.email || '').split('@')[0],
+             isDeveloper: isDevEmail(u.email) };
   }
   function emit() {
     try { window.dispatchEvent(new CustomEvent('phira-auth-change', { detail: { user: api.current() } })); } catch (e) {}
@@ -3744,7 +3752,7 @@ window.__phiraEditorBridge = {
     return n;
   }
   function chartRow(r) {
-    return r ? { id: r.id, name: r.name, data: r.data,
+    return r ? { id: r.id, name: r.name, data: r.data, userId: r.user_id || '',
                  createdAt: r.updated_at, updatedAt: r.updated_at } : null;
   }
 
@@ -3866,12 +3874,31 @@ window.__phiraEditorBridge = {
     deleteChart: function (id) {
       return authed('DELETE', '/rest/v1/charts?id=eq.' + encodeURIComponent(id))
         .then(function () {});
+    },
+    /* 当前账号是否为开发者（登录邮箱 === 开发者邮箱，大小写不敏感；同步，await 亦可） */
+    isDeveloper: function () {
+      var u = api.current();
+      return !!(u && u.isDeveloper);
+    },
+    /* 开发者：云端全部用户谱面列表（名称/作者 user_id/更新时间，不含 data）。
+       需 Supabase RLS 开发者策略放行跨用户 select；普通账号直接拒绝，不发请求。 */
+    devListCharts: function () {
+      if (!api.isDeveloper()) throw err('not-developer');
+      return authed('GET', '/rest/v1/charts?select=id,name,user_id,updated_at&order=updated_at.desc')
+        .then(function (rows) { return (rows || []).map(chartRow); });
+    },
+    /* 开发者：删除任意用户的谱面（需 RLS 开发者策略放行跨用户 delete） */
+    devDeleteChart: function (id) {
+      if (!api.isDeveloper()) throw err('not-developer');
+      return authed('DELETE', '/rest/v1/charts?id=eq.' + encodeURIComponent(id))
+        .then(function () {});
     }
   };
 
   /* 统一异步接口：校验错误也走 Promise reject，UI 只需 .catch */
   ['register', 'login', 'logout', 'updateProfile', 'changePassword',
-   'saveChart', 'listCharts', 'getChart', 'renameChart', 'deleteChart'].forEach(function (name) {
+   'saveChart', 'listCharts', 'getChart', 'renameChart', 'deleteChart',
+   'devListCharts', 'devDeleteChart'].forEach(function (name) {
     var fn = api[name];
     api[name] = function () {
       try { return Promise.resolve(fn.apply(api, arguments)); }
@@ -3891,6 +3918,9 @@ window.__phiraEditorBridge = {
 <style>
 /* ===== 账号系统（与介绍网站共用 PhiraAuth，样式跟随编辑器深色 UI 变量） ===== */
 .pa-ava{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:11.5px;font-weight:700;flex:none}
+.pa-dev{display:inline-flex;align-items:center;flex:none;background:linear-gradient(135deg,#f6d365,#d4a017);color:#4a3500;border:1px solid #b8860b;border-radius:999px;padding:0 8px;font-size:11px;font-weight:700;letter-spacing:.04em;line-height:1.6;white-space:nowrap;vertical-align:1px}
+.pa-who .pa-dev{margin-left:6px}
+#paDevBtn{color:#d4a017;font-weight:700}
 .pa-ov{position:fixed;inset:0;z-index:9990;background:rgba(4,6,10,.62);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:18px;font-family:var(--ui)}
 .pa-card{width:min(430px,100%);max-height:min(88vh,760px);overflow:auto;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:22px 22px 18px;box-shadow:0 26px 70px rgba(0,0,0,.5)}
 .pa-card h3{font-size:18px;font-weight:600;margin:0 0 4px}
@@ -3948,6 +3978,7 @@ window.__phiraEditorBridge = {
     'chart-empty': '当前没有可保存的谱面。',
     'network': '网络连接失败，云端没存上。当前谱面没有丢失——检查网络后重试，或先导出 .pez 备份。',
     'server': '云端服务出错，请稍后重试。当前谱面没有丢失。',
+    'not-developer': '只有开发者账号能打开开发者面板。',
     'storage': '浏览器不允许本地存储（可能是无痕模式），无法保持登录。'
   };
   function errText(e) { return ERR[e && e.code] || (e && e.message) || String(e); }
@@ -3965,8 +3996,15 @@ window.__phiraEditorBridge = {
   chartsBtn.title = '把当前谱面存到云端账号，或打开已存谱面（跨设备同步）';
   var userBtn = document.createElement('button');
   userBtn.id = 'paUserBtn'; userBtn.type = 'button'; userBtn.title = '账号';
+  var devBtn = document.createElement('button');
+  devBtn.id = 'paDevBtn'; devBtn.type = 'button'; devBtn.textContent = '开发者';
+  devBtn.title = '开发者面板：查看/打开/删除云端全部用户谱面';
+  devBtn.style.display = 'none';
   var host = document.querySelector('.menu .tbg.r') || document.querySelector('header.top .menu') || document.querySelector('header.top');
-  if (host) { host.appendChild(chartsBtn); host.appendChild(userBtn); }
+  if (host) { host.appendChild(chartsBtn); host.appendChild(devBtn); host.appendChild(userBtn); }
+  devBtn.addEventListener('click', function () {
+    if (window.PhiraAuth.isDeveloper()) openModal('dev');
+  });
   chartsBtn.addEventListener('click', function () {
     if (!window.PhiraAuth.current()) openModal('login', '登录后才能使用「我的谱面」。');
     else openModal('charts');
@@ -3976,10 +4014,12 @@ window.__phiraEditorBridge = {
   });
   function renderNav() {
     var u = window.PhiraAuth.current();
+    devBtn.style.display = (u && u.isDeveloper) ? '' : 'none';
     if (!u) userBtn.textContent = '登录';
     else {
       var initial = Array.from(u.nickname || u.username)[0] || '?';
-      userBtn.innerHTML = '<span class="pa-ava">' + esc(initial) + '</span>' + esc(u.nickname);
+      userBtn.innerHTML = '<span class="pa-ava">' + esc(initial) + '</span>' + esc(u.nickname) +
+        (u.isDeveloper ? '<span class="pa-dev">开发者</span>' : '');
     }
   }
   window.addEventListener('phira-auth-change', renderNav);
@@ -3987,13 +4027,19 @@ window.__phiraEditorBridge = {
 
   /* ---- 弹窗 ---- */
   var modal = null, state = null;
-  // state: {mode:'login'|'register'|'account'|'rename'|'password'|'charts', err, ok, vals, charts, confirmId, renameId}
+  // state: {mode:'login'|'register'|'account'|'rename'|'password'|'charts'|'dev', err, ok, vals, charts, devCharts, confirmId, renameId}
   var savedRef = null; // {username, id} 本次会话已存/已打开的谱面，保存时覆盖更新
   function closeModal() { if (modal) { modal.remove(); modal = null; state = null; } }
   function openModal(mode, err) {
-    state = { mode: mode, err: err || '', ok: '', vals: {}, charts: null, confirmId: null, renameId: null, openId: null };
+    state = { mode: mode, err: err || '', ok: '', vals: {}, charts: null, devCharts: null, confirmId: null, renameId: null, openId: null };
     render();
     if (mode === 'charts') loadCharts();
+    if (mode === 'dev') loadDevCharts();
+  }
+  function loadDevCharts() {
+    window.PhiraAuth.devListCharts().then(function (list) {
+      if (state && state.mode === 'dev') { state.devCharts = list; render(); }
+    }).catch(function (e) { if (state) { state.err = errText(e); render(); } });
   }
   function loadCharts() {
     window.PhiraAuth.listCharts().then(function (list) {
@@ -4011,7 +4057,8 @@ window.__phiraEditorBridge = {
     var title = '', sub = '', body = '';
     if (m === 'login' || m === 'register') {
       title = m === 'login' ? '登录' : '注册账号';
-      sub = m === 'login' ? '登录后可把谱面存到云端账号，跨设备同步，网站与编辑器共用。' : '创建一个云端账号，跨设备同步，网站与编辑器共用。';
+      sub = m === 'login' ? '登录后可把谱面存到云端账号，跨设备同步，网站与编辑器共用。'
+        : '创建一个云端账号，跨设备同步，网站与编辑器共用。开发者邮箱 lby4734@gmail.com 用该邮箱注册即自动成为开发者。';
       body = '<div class="pa-tabs">' +
           '<button type="button" data-tab="login" class="' + (m === 'login' ? 'on' : '') + '">登录</button>' +
           '<button type="button" data-tab="register" class="' + (m === 'register' ? 'on' : '') + '">注册</button></div>' +
@@ -4023,8 +4070,12 @@ window.__phiraEditorBridge = {
       title = '账号'; sub = '';
       var initial = u ? (Array.from(u.nickname || u.username)[0] || '?') : '?';
       body = '<div class="pa-who"><span class="pa-ava">' + esc(initial) + '</span><div><b>' +
-          esc(u ? u.nickname : '') + '</b><span>@' + esc(u ? u.username : '') + '</span></div></div>' +
+          esc(u ? u.nickname : '') + (u && u.isDeveloper ? '<span class="pa-dev">开发者</span>' : '') +
+          '</b><span>@' + esc(u ? u.username : '') + '</span></div></div>' +
         '<button type="button" class="pa-go" data-act="charts">我的谱面</button>' +
+        (u && u.isDeveloper
+          ? '<button type="button" class="pa-ghost" data-act="dev" style="color:#d4a017;font-weight:700">开发者面板（全部用户谱面）</button>'
+          : '') +
         '<div class="pa-row" style="margin-top:9px">' +
           '<button type="button" class="pa-ghost" data-act="rename">改昵称</button>' +
           '<button type="button" class="pa-ghost" data-act="password">改密码</button></div>' +
@@ -4051,6 +4102,12 @@ window.__phiraEditorBridge = {
           (canUpdate ? '保存当前谱面（更新已存的那份）' : '保存当前谱面到账号') + '</button>' +
         (canUpdate ? '<button type="button" class="pa-link" id="paSaveAs">另存为新的一份</button>' : '') +
         '<div class="pa-list">' + chartListHtml() + '</div>' +
+        '<button type="button" class="pa-ghost" data-act="account">账号设置</button>';
+    } else if (m === 'dev') {
+      title = '开发者面板';
+      sub = '云端全部用户谱面（开发者权限）。打开任意谱面会替换当前谱面；删除不可恢复，请二次确认。';
+      body = '<div class="pa-list">' + devChartListHtml() + '</div>' +
+        '<button type="button" class="pa-ghost" id="paDevRefresh">刷新列表</button>' +
         '<button type="button" class="pa-ghost" data-act="account">账号设置</button>';
     }
     var html = '<div class="pa-card" role="dialog" aria-modal="true">' +
@@ -4101,6 +4158,28 @@ window.__phiraEditorBridge = {
         '<button type="button" class="pa-danger" data-del="' + esc(c.id) + '">删除</button></div>';
     }).join('');
   }
+  function devChartListHtml() {
+    if (!state.devCharts) return '<div class="pa-empty">加载中…</div>';
+    if (!state.devCharts.length) return '<div class="pa-empty">云端还没有任何用户谱面。</div>';
+    return state.devCharts.map(function (c) {
+      if (state.confirmId === c.id) {
+        return '<div class="pa-item"><div class="pa-meta"><b>删除「' + esc(c.name) + '」？</b>' +
+          '<span>作者 ' + esc(c.userId || '') + ' · 删了就找不回来了</span></div>' +
+          '<button type="button" class="pa-danger" data-dev-del-ok="' + esc(c.id) + '">删除</button>' +
+          '<button type="button" data-dev-del-cancel="1">取消</button></div>';
+      }
+      if (state.openId === c.id) {
+        return '<div class="pa-item"><div class="pa-meta"><b>打开「' + esc(c.name) + '」？</b>' +
+          '<span>会替换当前谱面，未保存的修改将丢失</span></div>' +
+          '<button type="button" data-dev-open-ok="' + esc(c.id) + '">打开</button>' +
+          '<button type="button" data-dev-open-cancel="1">取消</button></div>';
+      }
+      return '<div class="pa-item"><div class="pa-meta"><b>' + esc(c.name) + '</b>' +
+        '<span>作者 ' + esc(c.userId || '') + ' · 更新于 ' + fmtDate(c.updatedAt) + '</span></div>' +
+        '<button type="button" data-dev-open="' + esc(c.id) + '">打开</button>' +
+        '<button type="button" class="pa-danger" data-dev-del="' + esc(c.id) + '">删除</button></div>';
+    }).join('');
+  }
   function harvest() {
     if (!modal || !state) return;
     var map = { paUsername: 'username', paNickname: 'nickname', paPassword: 'password',
@@ -4122,6 +4201,7 @@ window.__phiraEditorBridge = {
         harvest(); state.err = ''; state.ok = ''; state.mode = act; state.vals = {};
         render();
         if (act === 'charts') loadCharts();
+        if (act === 'dev') loadDevCharts();
       });
     });
     var go = modal.querySelector('#paGo');
@@ -4173,6 +4253,34 @@ window.__phiraEditorBridge = {
         }).catch(function (e) { state.err = errText(e); render(); });
       });
     });
+    var devRefresh = modal.querySelector('#paDevRefresh');
+    if (devRefresh) devRefresh.addEventListener('click', function () {
+      state.devCharts = null; state.err = ''; render(); loadDevCharts();
+    });
+    modal.querySelectorAll('[data-dev-open]').forEach(function (b) {
+      b.addEventListener('click', function () { state.openId = b.getAttribute('data-dev-open'); render(); });
+    });
+    modal.querySelectorAll('[data-dev-open-cancel]').forEach(function (b) {
+      b.addEventListener('click', function () { state.openId = null; render(); });
+    });
+    modal.querySelectorAll('[data-dev-open-ok]').forEach(function (b) {
+      b.addEventListener('click', function () { openChart(b.getAttribute('data-dev-open-ok'), true); });
+    });
+    modal.querySelectorAll('[data-dev-del]').forEach(function (b) {
+      b.addEventListener('click', function () { state.confirmId = b.getAttribute('data-dev-del'); render(); });
+    });
+    modal.querySelectorAll('[data-dev-del-cancel]').forEach(function (b) {
+      b.addEventListener('click', function () { state.confirmId = null; render(); });
+    });
+    modal.querySelectorAll('[data-dev-del-ok]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-dev-del-ok');
+        window.PhiraAuth.devDeleteChart(id).then(function () {
+          if (savedRef && savedRef.id === id) savedRef = null;
+          state.confirmId = null; state.ok = '已删除。'; state.err = ''; loadDevCharts(); render();
+        }).catch(function (e) { state.err = errText(e); render(); });
+      });
+    });
   }
   function submit() {
     if (!state) return;
@@ -4208,13 +4316,15 @@ window.__phiraEditorBridge = {
       loadCharts(); render();
     }).catch(function (e) { state.err = errText(e); state.ok = ''; render(); });
   }
-  function openChart(id) {
+  function openChart(id, asDeveloper) {
     var u = window.PhiraAuth.current(), bridge = window.__phiraEditorBridge;
     window.PhiraAuth.getChart(id).then(function (rec) {
       if (!rec) throw { code: 'chart-not-found' };
       if (!bridge) throw new Error('编辑器还没准备好，请稍后再试。');
       bridge.openChartData(rec.data, rec.name); // 走编辑器现有 applyChart 导入逻辑
-      if (u) savedRef = { username: u.username, id: rec.id };
+      /* 开发者打开他人谱面不记 savedRef，之后保存会另存为自己账号下的一份，不覆盖原作者 */
+      if (u && !asDeveloper) savedRef = { username: u.username, id: rec.id };
+      if (asDeveloper) savedRef = null;
       closeModal();
     }).catch(function (e) {
       state.openId = null; state.err = '打开失败：' + errText(e); state.ok = ''; render();
