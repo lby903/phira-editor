@@ -1114,5 +1114,500 @@ if(btn) btn.addEventListener("click",function(){ apply(lang==="en"?"zh":"en",tru
 apply(lang,false);
 })();
 </script>
+
+
+<!-- ===== Phira 共用账号系统（Supabase 云端版 + PhiraAuth 适配层）开始 ===== -->
+<script>
+/* =====================================================================
+   Phira 共用账号系统 · Supabase 云端实现（介绍网站与编辑器共用同一段代码，勿只改一处）
+   ---------------------------------------------------------------------
+   云端账号，跨设备同步：账号与谱面存在 Supabase（新加坡），
+   iPad / 手机 / 电脑登录同一邮箱账号即可互通。
+   原生 fetch 调 Auth REST + PostgREST，不依赖 CDN SDK（大陆可靠）。
+   publishable key 是客户端公开密钥，可安全嵌入页面；数据靠 RLS 按 user_id 隔离。
+   会话存 localStorage 共用键 phira-session-v1，两页同源（lby903.github.io）登录态互通。
+   UI 只调用 window.PhiraAuth 的方法；错误抛带 .code 的 Error，UI 按 code 显示中英文提示。
+   ===================================================================== */
+(function () {
+  'use strict';
+  if (window.PhiraAuth) return;
+
+  var SB_URL = 'https://pkasfdgckqacsjrcvozl.supabase.co';
+  var SB_KEY = 'sb_publishable_ZcF_t6eDG2_3c2uFVZ9BCA_IKYxnSu9';
+  var SESSION_KEY = 'phira-session-v1';
+
+  function err(code, message) { var e = new Error(message || code); e.code = code; return e; }
+  function readSession() {
+    try {
+      var s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      return (s && s.access_token && s.user && s.user.id) ? s : null;
+    } catch (e) { return null; }
+  }
+  function writeSession(s) {
+    try {
+      if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+      else localStorage.removeItem(SESSION_KEY);
+    } catch (e) { throw err('storage', String(e && e.message || e)); }
+  }
+  function publicUser(u) {
+    if (!u) return null;
+    var nick = (u.user_metadata && u.user_metadata.nickname) || '';
+    return { username: u.email || '', email: u.email || '', nickname: nick || (u.email || '').split('@')[0] };
+  }
+  function emit() {
+    try { window.dispatchEvent(new CustomEvent('phira-auth-change', { detail: { user: api.current() } })); } catch (e) {}
+  }
+  window.addEventListener('storage', function (e) { if (e.key === SESSION_KEY) emit(); });
+
+  function saveAuth(d) {
+    if (!d || !d.access_token || !d.user) return null;
+    var s = { access_token: d.access_token, refresh_token: d.refresh_token || '',
+              expires_at: d.expires_at || (Math.floor(Date.now() / 1000) + (d.expires_in || 3600)),
+              user: d.user };
+    writeSession(s);
+    return s;
+  }
+
+  /* 统一请求：网络失败抛 network，HTTP 错误按服务端信息映射 code */
+  function req(method, path, body, token, extraHeaders) {
+    var headers = { 'apikey': SB_KEY, 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    if (extraHeaders) for (var k in extraHeaders) headers[k] = extraHeaders[k];
+    return fetch(SB_URL + path, {
+      method: method, headers: headers,
+      body: body == null ? undefined : JSON.stringify(body)
+    }).catch(function () { throw err('network'); }).then(function (r) {
+      return r.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) {}
+        if (r.ok) return data;
+        var msg = (data && (data.msg || data.message || data.error_description || data.error)) || '';
+        var code = (data && (data.error_code || data.code)) || '';
+        if (code === 'user_already_exists' || /already registered|already exists/i.test(msg)) throw err('username-taken', msg);
+        if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) throw err('bad-credentials', msg);
+        if (/password/i.test(msg) && /at least|short|weak/i.test(msg)) throw err('password-short', msg);
+        if (/invalid.*email|email.*invalid|unable to validate email/i.test(msg)) throw err('username-invalid', msg);
+        if (r.status === 401 || r.status === 403) throw err('not-logged-in', msg);
+        throw err('server', msg || ('HTTP ' + r.status));
+      });
+    });
+  }
+
+  /* 会话过期自动用 refresh_token 续期；续期失败清会话并抛 not-logged-in */
+  var refreshing = null;
+  function ensureSession() {
+    var s = readSession();
+    if (!s) return Promise.reject(err('not-logged-in'));
+    if (s.expires_at && s.expires_at * 1000 > Date.now() + 60000) return Promise.resolve(s);
+    if (!s.refresh_token) { writeSession(null); emit(); return Promise.reject(err('not-logged-in')); }
+    if (!refreshing) {
+      refreshing = req('POST', '/auth/v1/token?grant_type=refresh_token',
+        { refresh_token: s.refresh_token }).then(function (d) {
+          refreshing = null;
+          var ns = saveAuth(d);
+          if (!ns) { writeSession(null); emit(); throw err('not-logged-in'); }
+          return ns;
+        }).catch(function (e) {
+          refreshing = null;
+          if (e && e.code !== 'network') { writeSession(null); emit(); throw err('not-logged-in'); }
+          throw e;
+        });
+    }
+    return refreshing;
+  }
+  function authed(method, path, body, extraHeaders) {
+    return ensureSession().then(function (s) {
+      return req(method, path, body, s.access_token, extraHeaders);
+    });
+  }
+
+  function validateEmail(e) {
+    e = String(e == null ? '' : e).trim();
+    if (!e) throw err('username-required');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw err('username-invalid');
+    return e;
+  }
+  function validatePassword(p) {
+    if (!p) throw err('password-required');
+    if (String(p).length < 6) throw err('password-short');
+  }
+  function validateNickname(n) {
+    n = String(n == null ? '' : n).trim();
+    if (!n) throw err('nickname-required');
+    if (n.length > 24) throw err('nickname-long');
+    return n;
+  }
+  function chartRow(r) {
+    return r ? { id: r.id, name: r.name, data: r.data,
+                 createdAt: r.updated_at, updatedAt: r.updated_at } : null;
+  }
+
+  var api = {
+    /* 注册并自动登录（免邮箱验证）。opts: {username:邮箱, password, nickname?} */
+    register: function (opts) {
+      opts = opts || {};
+      var email = validateEmail(opts.username);
+      var password = String(opts.password == null ? '' : opts.password);
+      validatePassword(password);
+      var nickname = opts.nickname == null || String(opts.nickname).trim() === ''
+        ? email.split('@')[0] : validateNickname(opts.nickname);
+      return req('POST', '/auth/v1/signup',
+        { email: email, password: password, data: { nickname: nickname } }).then(function (d) {
+          if (d && d.access_token) { saveAuth(d); emit(); return publicUser(d.user); }
+          /* 极少数情况 signup 不回 token 时直接登录 */
+          return api.login({ username: email, password: password });
+        });
+    },
+    /* 登录。opts: {username:邮箱, password} */
+    login: function (opts) {
+      opts = opts || {};
+      var email = validateEmail(opts.username);
+      var password = String(opts.password == null ? '' : opts.password);
+      if (!password) throw err('password-required');
+      return req('POST', '/auth/v1/token?grant_type=password',
+        { email: email, password: password }).then(function (d) {
+          saveAuth(d); emit();
+          return publicUser(d.user);
+        });
+    },
+    logout: function () {
+      var s = readSession();
+      writeSession(null); emit();
+      if (!s) return Promise.resolve();
+      return req('POST', '/auth/v1/logout', {}, s.access_token)
+        .then(function () {}, function () {}); /* 云端注销失败也已本地退出 */
+    },
+    /* 当前登录用户 {username:邮箱, email, nickname} 或 null（同步，await 亦可） */
+    current: function () {
+      var s = readSession();
+      return s ? publicUser(s.user) : null;
+    },
+    /* 改昵称。opts: {nickname} */
+    updateProfile: function (opts) {
+      var nickname = validateNickname(opts && opts.nickname);
+      return authed('PUT', '/auth/v1/user', { data: { nickname: nickname } }).then(function (u) {
+        var s = readSession();
+        if (s && u) { s.user = u; writeSession(s); }
+        emit();
+        return publicUser(u);
+      });
+    },
+    /* 改密码。opts: {oldPassword, newPassword}（先校验旧密码） */
+    changePassword: function (opts) {
+      opts = opts || {};
+      var me = api.current();
+      if (!me) throw err('not-logged-in');
+      var oldP = String(opts.oldPassword == null ? '' : opts.oldPassword);
+      var newP = String(opts.newPassword == null ? '' : opts.newPassword);
+      if (!oldP) throw err('password-required');
+      validatePassword(newP);
+      return req('POST', '/auth/v1/token?grant_type=password',
+        { email: me.email, password: oldP }).catch(function (e) {
+          if (e && e.code === 'bad-credentials') throw err('old-password-wrong');
+          throw e;
+        }).then(function (d) {
+          saveAuth(d); /* 校验成功顺带刷新会话 */
+          return authed('PUT', '/auth/v1/user', { password: newP });
+        }).then(function (u) {
+          var s = readSession();
+          if (s && u) { s.user = u; writeSession(s); }
+          return publicUser(u);
+        });
+    },
+    /* 保存谱面到云端账号（有 id 更新，无 id 新建）。opts: {id?, name, data} */
+    saveChart: function (opts) {
+      opts = opts || {};
+      var name = String(opts.name == null ? '' : opts.name).trim() || '未命名谱面';
+      if (opts.data == null) throw err('chart-empty');
+      return ensureSession().then(function (s) {
+        var row = { name: name, data: opts.data, updated_at: new Date().toISOString() };
+        if (opts.id) {
+          return req('PATCH', '/rest/v1/charts?id=eq.' + encodeURIComponent(opts.id),
+            row, s.access_token, { 'Prefer': 'return=representation' }).then(function (rows) {
+              if (!rows || !rows.length) throw err('chart-not-found');
+              return chartRow(rows[0]);
+            });
+        }
+        row.user_id = s.user.id;
+        return req('POST', '/rest/v1/charts', row, s.access_token,
+          { 'Prefer': 'return=representation' }).then(function (rows) {
+            return chartRow(rows && rows[0]);
+          });
+      });
+    },
+    /* 云端谱面列表（不含 data，按更新时间倒序） */
+    listCharts: function () {
+      return authed('GET', '/rest/v1/charts?select=id,name,updated_at&order=updated_at.desc')
+        .then(function (rows) { return (rows || []).map(chartRow); });
+    },
+    /* 取一份谱面（含 data），找不到返回 null */
+    getChart: function (id) {
+      return authed('GET', '/rest/v1/charts?select=id,name,data,updated_at&id=eq.' +
+        encodeURIComponent(id)).then(function (rows) {
+          return rows && rows.length ? chartRow(rows[0]) : null;
+        });
+    },
+    renameChart: function (id, name) {
+      name = String(name == null ? '' : name).trim();
+      if (!name) throw err('chart-name-required');
+      return authed('PATCH', '/rest/v1/charts?id=eq.' + encodeURIComponent(id),
+        { name: name, updated_at: new Date().toISOString() },
+        { 'Prefer': 'return=representation' }).then(function (rows) {
+          if (!rows || !rows.length) throw err('chart-not-found');
+          return chartRow(rows[0]);
+        });
+    },
+    deleteChart: function (id) {
+      return authed('DELETE', '/rest/v1/charts?id=eq.' + encodeURIComponent(id))
+        .then(function () {});
+    }
+  };
+
+  /* 统一异步接口：校验错误也走 Promise reject，UI 只需 .catch */
+  ['register', 'login', 'logout', 'updateProfile', 'changePassword',
+   'saveChart', 'listCharts', 'getChart', 'renameChart', 'deleteChart'].forEach(function (name) {
+    var fn = api[name];
+    api[name] = function () {
+      try { return Promise.resolve(fn.apply(api, arguments)); }
+      catch (e) { return Promise.reject(e); }
+    };
+  });
+
+  window.PhiraAuth = api;
+
+  /* 打开页面时若会话快过期，静默续期（失败不打扰，下次操作会提示重新登录） */
+  var s0 = readSession();
+  if (s0 && s0.expires_at && s0.expires_at * 1000 < Date.now() + 60000 && s0.refresh_token) {
+    ensureSession().then(function () { emit(); }, function () {});
+  }
+})();
+</script>
+<style>
+/* ===== 账号系统（与编辑器共用 PhiraAuth，样式随本站白底极简） ===== */
+.pa-wrap{position:relative;display:inline-flex;align-items:center}
+.pa-btn{display:inline-flex;align-items:center;gap:8px;background:transparent;border:1px solid #d8d8d8;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:300;color:var(--ink2);white-space:nowrap;transition:border-color .3s,color .3s}
+.pa-btn:hover{border-color:var(--ink);color:var(--ink)}
+.pa-ava{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px;font-weight:400;flex:none}
+.pa-menu{position:absolute;top:calc(100% + 10px);right:0;min-width:190px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.10);padding:6px;z-index:120}
+.pa-menu[hidden]{display:none}
+.pa-menu .pa-who{padding:10px 12px 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.pa-menu .pa-who b{display:block;font-weight:500;font-size:14px;color:var(--ink)}
+.pa-menu .pa-who span{font-size:12px;color:var(--ink3)}
+.pa-menu button{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:8px;padding:9px 12px;font-size:13.5px;font-weight:300;color:var(--ink)}
+.pa-menu button:hover{background:var(--bg2)}
+.pa-ov{position:fixed;inset:0;z-index:200;background:rgba(20,20,20,.38);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px}
+.pa-card{width:min(380px,100%);background:#fff;border-radius:18px;padding:30px 30px 26px;box-shadow:0 30px 80px rgba(0,0,0,.18);animation:paIn .35s var(--ease)}
+@keyframes paIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.pa-card h3{font-size:21px;font-weight:500;margin-bottom:4px}
+.pa-card .pa-sub{font-size:13px;color:var(--ink2);font-weight:300;margin-bottom:18px}
+.pa-tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.pa-tabs button{background:transparent;border:0;padding:8px 2px;font-size:14.5px;font-weight:300;color:var(--ink3);border-bottom:1.5px solid transparent;margin-bottom:-1px}
+.pa-tabs button.on{color:var(--ink);font-weight:500;border-bottom-color:var(--red)}
+.pa-f{margin-bottom:13px}
+.pa-f label{display:block;font-size:12px;letter-spacing:.08em;color:var(--ink2);margin-bottom:6px}
+.pa-f input{width:100%;border:1px solid #dcdcdc;border-radius:10px;padding:11px 13px;font-size:15px;font-weight:300;font-family:inherit;color:var(--ink);background:#fff;outline:none;transition:border-color .25s}
+.pa-f input:focus{border-color:var(--ink)}
+.pa-err{display:none;background:#fdf1f1;color:#c62f35;border-radius:10px;padding:10px 13px;font-size:13px;font-weight:300;margin-bottom:13px;line-height:1.55}
+.pa-err.show{display:block}
+.pa-ok{display:none;background:#effaf2;color:#1c7c3c;border-radius:10px;padding:10px 13px;font-size:13px;font-weight:300;margin-bottom:13px}
+.pa-ok.show{display:block}
+.pa-go{width:100%;background:var(--ink);color:#fff;border:0;border-radius:999px;padding:13px;font-size:15px;font-weight:400;transition:opacity .25s}
+.pa-go:hover{opacity:.85}
+.pa-go:disabled{opacity:.45;cursor:default}
+.pa-x{float:right;background:transparent;border:0;font-size:19px;line-height:1;color:var(--ink3);padding:2px 4px;min-height:0}
+.pa-x:hover{color:var(--ink)}
+.pa-note{margin-top:14px;font-size:12px;color:var(--ink3);font-weight:300;line-height:1.6}
+@media (max-width:960px){.pa-wrap{margin-left:auto}.lang-btn{margin-left:0}}
+@media (max-width:520px){.pa-btn{padding:6px 11px}.pa-btn .pa-nick{display:none}.pa-card{padding:24px 20px 20px}}
+</style>
+<script>
+/* ===== 账号 UI（介绍网站）：导航登录按钮 / 弹窗 / 头像菜单，中英随站内语言切换 ===== */
+(function () {
+  'use strict';
+  var T = {
+    zh: { login:'登录', register:'注册', username:'邮箱', password:'密码', nickname:'昵称',
+      usernamePh:'you@example.com', passwordPh:'至少 6 位', nicknamePh:'显示的名字（可不填）',
+      loginSub:'登录后，编辑器里保存的谱面会存到云端账号，跨设备同步。',
+      registerSub:'创建一个云端账号，跨设备同步，网站与编辑器共用。',
+      noAccount:'还没有账号？', hasAccount:'已有账号？',
+      rename:'改昵称', changePw:'改密码', logout:'退出登录', save:'保存', cancel:'取消',
+      oldPw:'旧密码', newPw:'新密码（至少 6 位）', newNickname:'新昵称',
+      renameSub:'昵称会显示在网站与编辑器里。', pwSub:'修改后，下次登录请用新密码。',
+      saved:'已保存。', pwSaved:'密码已修改。',
+      note:'云端账号，跨设备同步：iPad / 手机 / 电脑登录同一邮箱即可互通。',
+      working:'请稍候…',
+      err:{ 'username-required':'请填写邮箱。','username-invalid':'邮箱格式不正确。',
+        'username-taken':'这个邮箱已被注册，直接登录试试。','password-required':'请填写密码。',
+        'password-short':'密码至少需要 6 位。','bad-credentials':'邮箱或密码不正确。',
+        'nickname-required':'请填写昵称。','nickname-long':'昵称最多 24 个字符。',
+        'old-password-wrong':'旧密码不正确。','not-logged-in':'登录已失效，请重新登录。',
+        'network':'网络连接失败，请检查网络后重试。','server':'云端服务出错，请稍后重试。',
+        'storage':'浏览器不允许本地存储（可能是无痕模式），无法保持登录。' } },
+    en: { login:'Log in', register:'Sign up', username:'Email', password:'Password', nickname:'Nickname',
+      usernamePh:'you@example.com', passwordPh:'At least 6 characters', nicknamePh:'Display name (optional)',
+      loginSub:'Charts you save in the editor go to your cloud account, synced across devices.',
+      registerSub:'Create a cloud account shared by this site and the editor, synced across devices.',
+      noAccount:'No account yet?', hasAccount:'Already have an account?',
+      rename:'Change nickname', changePw:'Change password', logout:'Log out', save:'Save', cancel:'Cancel',
+      oldPw:'Current password', newPw:'New password (6+ characters)', newNickname:'New nickname',
+      renameSub:'Your nickname shows on this site and in the editor.', pwSub:'Use the new password next time you log in.',
+      saved:'Saved.', pwSaved:'Password updated.',
+      note:'Cloud account, synced across devices: log in with the same email on iPad, phone or computer.',
+      working:'Please wait…',
+      err:{ 'username-required':'Please enter your email.','username-invalid':'That email address looks invalid.',
+        'username-taken':'That email is already registered — try logging in.','password-required':'Please enter a password.',
+        'password-short':'Password must be at least 6 characters.','bad-credentials':'Incorrect email or password.',
+        'nickname-required':'Please enter a nickname.','nickname-long':'Nickname can be at most 24 characters.',
+        'old-password-wrong':'Current password is incorrect.','not-logged-in':'Session expired — please log in again.',
+        'network':'Network failed — check your connection and try again.','server':'Cloud service error — please try again later.',
+        'storage':'Local storage is unavailable (private browsing?), so login cannot persist.' } }
+  };
+  function lang() { return window.__lang === 'en' ? 'en' : 'zh'; }
+  function t() { return T[lang()]; }
+  function errText(e) { var m = t().err[e && e.code]; return m || (e && e.message) || String(e); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
+
+  var wrap = document.createElement('span');
+  wrap.className = 'pa-wrap'; wrap.id = 'paNav';
+  var langBtn = document.getElementById('langBtn');
+  if (langBtn && langBtn.parentNode) langBtn.parentNode.insertBefore(wrap, langBtn);
+  else document.body.appendChild(wrap);
+
+  var modal = null, state = null; // state: {mode:'login'|'register'|'rename'|'password', err, ok, vals:{}}
+  function closeModal() { if (modal) { modal.remove(); modal = null; state = null; } }
+
+  function renderNav() {
+    var u = window.PhiraAuth.current(), L = t();
+    if (!u) {
+      wrap.innerHTML = '<button type="button" class="pa-btn" id="paLoginBtn">' + esc(L.login) + '</button>';
+      wrap.querySelector('#paLoginBtn').addEventListener('click', function () { openModal('login'); });
+      return;
+    }
+    var initial = Array.from(u.nickname || u.username)[0] || '?';
+    wrap.innerHTML =
+      '<button type="button" class="pa-btn" id="paUserBtn" aria-haspopup="true">' +
+        '<span class="pa-ava">' + esc(initial) + '</span><span class="pa-nick">' + esc(u.nickname) + '</span></button>' +
+      '<div class="pa-menu" id="paMenu" hidden>' +
+        '<div class="pa-who"><b>' + esc(u.nickname) + '</b><span>@' + esc(u.username) + '</span></div>' +
+        '<button type="button" data-act="rename">' + esc(L.rename) + '</button>' +
+        '<button type="button" data-act="password">' + esc(L.changePw) + '</button>' +
+        '<button type="button" data-act="logout">' + esc(L.logout) + '</button>' +
+      '</div>';
+    var menu = wrap.querySelector('#paMenu');
+    wrap.querySelector('#paUserBtn').addEventListener('click', function (e) {
+      e.stopPropagation(); menu.hidden = !menu.hidden;
+    });
+    menu.addEventListener('click', function (e) {
+      var act = e.target && e.target.getAttribute && e.target.getAttribute('data-act');
+      if (!act) return;
+      menu.hidden = true;
+      if (act === 'logout') window.PhiraAuth.logout();
+      else openModal(act);
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var menu = wrap.querySelector('#paMenu');
+    if (menu && !wrap.contains(e.target)) menu.hidden = true;
+  });
+
+  function field(id, label, type, ph, val, autocomplete) {
+    return '<div class="pa-f"><label for="' + id + '">' + esc(label) + '</label>' +
+      '<input id="' + id + '" type="' + type + '" placeholder="' + esc(ph || '') + '" value="' + esc(val || '') + '"' +
+      (autocomplete ? ' autocomplete="' + autocomplete + '"' : '') + '></div>';
+  }
+  function openModal(mode, keep) {
+    state = keep || { mode: mode, err: '', ok: '', vals: {} };
+    state.mode = mode;
+    renderModal();
+  }
+  function renderModal() {
+    if (!state) return;
+    var L = t(), m = state.mode, v = state.vals, u = window.PhiraAuth.current();
+    var title, sub, body = '', goLabel;
+    if (m === 'login' || m === 'register') {
+      title = m === 'login' ? L.login : L.register;
+      sub = m === 'login' ? L.loginSub : L.registerSub;
+      goLabel = title;
+      body = '<div class="pa-tabs">' +
+          '<button type="button" data-tab="login" class="' + (m === 'login' ? 'on' : '') + '">' + esc(L.login) + '</button>' +
+          '<button type="button" data-tab="register" class="' + (m === 'register' ? 'on' : '') + '">' + esc(L.register) + '</button></div>' +
+        field('paUsername', L.username, 'text', L.usernamePh, v.username, 'username') +
+        (m === 'register' ? field('paNickname', L.nickname, 'text', L.nicknamePh, v.nickname, 'nickname') : '') +
+        field('paPassword', L.password, 'password', L.passwordPh, v.password, m === 'login' ? 'current-password' : 'new-password');
+    } else if (m === 'rename') {
+      title = L.rename; sub = L.renameSub; goLabel = L.save;
+      body = field('paNickname', L.newNickname, 'text', '', v.nickname != null ? v.nickname : (u ? u.nickname : ''), 'nickname');
+    } else {
+      title = L.changePw; sub = L.pwSub; goLabel = L.save;
+      body = field('paOldPw', L.oldPw, 'password', '', v.oldPw, 'current-password') +
+             field('paNewPw', L.newPw, 'password', L.passwordPh, v.newPw, 'new-password');
+    }
+    var html = '<div class="pa-card" role="dialog" aria-modal="true">' +
+      '<button type="button" class="pa-x" id="paClose" aria-label="×">×</button>' +
+      '<h3>' + esc(title) + '</h3><p class="pa-sub">' + esc(sub) + '</p>' +
+      '<div class="pa-err' + (state.err ? ' show' : '') + '">' + esc(state.err) + '</div>' +
+      '<div class="pa-ok' + (state.ok ? ' show' : '') + '">' + esc(state.ok) + '</div>' +
+      body +
+      '<button type="button" class="pa-go" id="paGo">' + esc(goLabel) + '</button>' +
+      '<p class="pa-note">' + esc(L.note) + '</p></div>';
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.className = 'pa-ov'; modal.id = 'paModal';
+      document.body.appendChild(modal);
+      modal.addEventListener('pointerdown', function (e) { if (e.target === modal) closeModal(); });
+      modal.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); if (e.key === 'Escape') closeModal(); });
+    }
+    modal.innerHTML = html;
+    modal.querySelector('#paClose').addEventListener('click', closeModal);
+    Array.prototype.forEach.call(modal.querySelectorAll('[data-tab]'), function (b) {
+      b.addEventListener('click', function () { harvest(); state.err = ''; state.ok = ''; openModal(b.getAttribute('data-tab'), state); });
+    });
+    modal.querySelector('#paGo').addEventListener('click', submit);
+    var first = modal.querySelector('input');
+    if (first && !state.ok) setTimeout(function () { try { first.focus(); } catch (e) {} }, 60);
+  }
+  function harvest() {
+    if (!modal || !state) return;
+    var map = { paUsername: 'username', paNickname: 'nickname', paPassword: 'password', paOldPw: 'oldPw', paNewPw: 'newPw' };
+    Object.keys(map).forEach(function (id) {
+      var el = modal.querySelector('#' + id);
+      if (el) state.vals[map[id]] = el.value;
+    });
+  }
+  function submit() {
+    if (!state) return;
+    harvest();
+    var v = state.vals, m = state.mode, go = modal.querySelector('#paGo');
+    go.disabled = true; go.textContent = t().working;
+    var p;
+    try {
+      if (m === 'login') p = window.PhiraAuth.login({ username: v.username, password: v.password });
+      else if (m === 'register') p = window.PhiraAuth.register({ username: v.username, password: v.password, nickname: v.nickname });
+      else if (m === 'rename') p = window.PhiraAuth.updateProfile({ nickname: v.nickname });
+      else p = window.PhiraAuth.changePassword({ oldPassword: v.oldPw, newPassword: v.newPw });
+    } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).then(function () {
+      if (m === 'rename' || m === 'password') {
+        state.err = ''; state.ok = m === 'rename' ? t().saved : t().pwSaved;
+        state.vals = {}; renderModal();
+        setTimeout(closeModal, 900);
+      } else closeModal();
+    }).catch(function (e) {
+      state.err = errText(e); state.ok = ''; renderModal();
+    });
+  }
+
+  window.addEventListener('phira-auth-change', renderNav);
+  if (langBtn) langBtn.addEventListener('click', function () {
+    // 站内 apply() 先执行（注册顺序在前），此处 __lang 已是新语言
+    renderNav();
+    if (modal && state) { harvest(); renderModal(); }
+  });
+  renderNav();
+})();
+</script>
+
+<!-- ===== Phira 共用账号系统结束 ===== -->
 </body>
 </html>
