@@ -2868,6 +2868,7 @@ async function buildExport(kind) {
   return { filename: base + '.zip', data: await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }) };
 }
 async function saveFile(res) {
+  if (window.__phiraExportGate && !window.__phiraExportGate(() => saveFile(res))) return; // 必须登录才能导出（兜底）
   const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
   if (!dl) {   // 本地文件 / 普通浏览器：直接用浏览器下载
     try {
@@ -2883,6 +2884,7 @@ async function saveFile(res) {
   catch (e) { if (e && e.code === 'declined') toast('已取消保存'); else throw new Error((e && e.message) || '保存失败'); }
 }
 function openExport() {
+  if (window.__phiraExportGate && !window.__phiraExportGate(openExport)) return; // 必须登录才能导出
   const ch = S.chart; let kind = 'zip-rpe';
   const hasFather = ch.lines.some(l => l.father >= 0), layers = ch.lines.some(l => l.layers.length > 1), fakes = ch.lines.some(l => l.notes.some(n => n.fake));
   const opts = [['zip-rpe', 'Phira 谱面包（RPE 格式）', '推荐。保留事件层、父子线、缓动。包内含 info.yml、谱面、音乐、曲绘和插图图片。'], ['zip-pgr', 'Phira 谱面包（官谱 格式）', '官方 Phigros 谱面 v3，所有事件会展开为线性片段。'], ['json-rpe', '仅谱面 · RPE JSON', ''], ['json-pgr', '仅谱面 · 官谱 JSON', '']];
@@ -3278,6 +3280,7 @@ async function skinBlob(k, snd) {
 }
 function ymlVal(v) { return Array.isArray(v) ? '[' + v.join(', ') + ']' : typeof v === 'string' ? JSON.stringify(v) : String(v); }
 async function exportSkinPack() {
+  if (window.__phiraExportGate && !window.__phiraExportGate(exportSkinPack)) return; // 必须登录才能导出
   await ensureZip(); const zip = new JSZip();
   for (const k of SKIN_KEYS) zip.file(k + '.png', await skinBlob(k));
   for (const k of SKIN_SNDK) zip.file(k + '.ogg', await skinBlob(k, true));
@@ -4025,11 +4028,20 @@ window.__phiraEditorBridge = {
   window.addEventListener('phira-auth-change', renderNav);
   renderNav();
 
+  /* ---- 导出门禁：必须登录才能导出；未登录弹登录窗，登录成功自动继续刚才的导出 ---- */
+  var pendingExport = null;
+  window.__phiraExportGate = function (retry) {
+    if (window.PhiraAuth && window.PhiraAuth.current()) return true;
+    pendingExport = (typeof retry === 'function') ? retry : null;
+    openModal('login', '登录后才能导出谱面');
+    return false;
+  };
+
   /* ---- 弹窗 ---- */
   var modal = null, state = null;
   // state: {mode:'login'|'register'|'account'|'rename'|'password'|'charts'|'dev', err, ok, vals, charts, devCharts, confirmId, renameId}
   var savedRef = null; // {username, id} 本次会话已存/已打开的谱面，保存时覆盖更新
-  function closeModal() { if (modal) { modal.remove(); modal = null; state = null; } }
+  function closeModal() { pendingExport = null; if (modal) { modal.remove(); modal = null; state = null; } }
   function openModal(mode, err) {
     state = { mode: mode, err: err || '', ok: '', vals: {}, charts: null, devCharts: null, confirmId: null, renameId: null, openId: null };
     render();
@@ -4296,7 +4308,10 @@ window.__phiraEditorBridge = {
       else return;
     } catch (e) { p = Promise.reject(e); }
     Promise.resolve(p).then(function () {
-      if (m === 'login' || m === 'register') { state.mode = 'charts'; state.err = ''; state.ok = '登录成功。'; state.vals = {}; render(); loadCharts(); }
+      if (m === 'login' || m === 'register') {
+        if (pendingExport) { var retry = pendingExport; pendingExport = null; closeModal(); retry(); return; }
+        state.mode = 'charts'; state.err = ''; state.ok = '登录成功。'; state.vals = {}; render(); loadCharts();
+      }
       else { state.mode = 'account'; state.err = ''; state.ok = m === 'rename' ? '昵称已保存。' : '密码已修改。'; state.vals = {}; render(); }
     }).catch(function (e) { state.err = errText(e); state.ok = ''; render(); });
   }
