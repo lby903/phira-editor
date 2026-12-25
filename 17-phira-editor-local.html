@@ -8,6 +8,7 @@
 #ld .bar i{display:block;height:100%;width:0;background:#f1f3f7;border-radius:2px;transition:width .25s ease}
 @keyframes ldIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#ld .nm,#ld .bar{animation-duration:.01s;animation-delay:0s}}
+
 </style></head><body><div id="ld"><div class="nm"><b>Phira</b> Editor</div><div class="bar"><i id="ldBar"></i></div>
 <script>(function(){var b=document.getElementById('ldBar'),ld=document.getElementById('ld'),v=0,done=false,t0=Date.now(),loaded=false,MIN=1500;
 function set(n){if(n<=v)return;v=Math.min(n,100);b.style.width=v+'%';}
@@ -343,6 +344,26 @@ select { -webkit-appearance: none; appearance: none; padding-right: 26px; backgr
 .transport .time { font-family: var(--mono); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .transport > label:not(.chk) { height: 30px; padding: 0 0 0 10px; gap: 2px; border: 1px solid var(--line); border-radius: 5px; background: color-mix(in srgb, var(--panel2) 75%, transparent); font-size: 12px; }
 .transport > label:not(.chk) select { border: 0; background-color: transparent; height: 100%; font-size: 13px; color: var(--fg); padding-left: 4px; }
+/* ================= 新布局：预览上移放大 / 检查器整竖搬到预览下方横向多列 ================= */
+.app { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) 8px var(--insp-h, clamp(230px,34vh,400px)) 8px var(--tl-h, 300px); grid-template-areas: "top" "stage" "vs" "insp" "hs" "tl"; }
+.app.vert { grid-template-columns: var(--tl-w,420px) 8px minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) 8px var(--insp-h, clamp(240px,36vh,460px)); grid-template-areas: "top top top" "tl hs stage" "tl hs vs" "tl hs insp"; }
+.split-v { cursor: row-resize; } .split-v::after { left:0; right:0; top:3px; bottom:3px; }
+.app.vert .split-h { cursor: col-resize; } .app.vert .split-h::after { left:3px; right:3px; top:0; bottom:0; }
+.stage-pane { padding: 8px 12px 6px; gap: 6px; }
+.app.vert .stage-pane { padding-left: 12px; }
+.stage-wrap { align-items: flex-start; }
+.transport { flex: none; }
+.insp { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px,1fr)); gap: 10px; padding: 10px 12px; align-content: start; overflow-y: auto; overflow-x: hidden; }
+.insp .sec { border: 1px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--panel2) 55%, transparent); min-width: 0; }
+.insp .sec > summary { padding: 9px 12px; }
+.insp .sec-body { padding: 2px 12px 12px; }
+@media (max-width: 900px) {
+  .app, .app.vert { display: flex; flex-direction: column; height: auto; }
+  .stage-pane { order: 1; } .insp { order: 2; overflow: visible; grid-template-columns: 1fr; }
+  .tl-pane { order: 3; } .split-v, .split-h { display: none; }
+  .stage-wrap { align-items: center; }
+}
+@media (min-width: 901px) and (max-width: 1100px) { .insp { grid-template-columns: repeat(auto-fill, minmax(260px,1fr)); } }
 </style>
 <script>/*!
 
@@ -395,13 +416,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <label class="chk"><input type="checkbox" id="tAssist" checked>辅助标记</label>
       <label class="chk"><input type="checkbox" id="tDrum">吸附标记</label>
       <label class="chk"><input type="checkbox" id="tTest">试玩模式</label>
+      <label class="chk" title="隐藏没有任何按键的判定线本体（图片/文字保留）；试玩/联机时默认开启"><input type="checkbox" id="tPure">纯净模式</label>
       <label class="chk"><input type="checkbox" id="tSkin" checked>原版皮肤</label>
       </div>
     </div>
   </section>
 
   <div class="split split-s" id="spS" title="拖动调整预览高度，双击恢复默认"></div>
-  <div class="split split-v" id="spV" title="拖动调整面板宽度，双击恢复默认"></div>
+  <div class="split split-v" id="spV" title="拖动调整下方属性面板高度，双击恢复默认"></div>
   <aside class="insp" id="insp" aria-label="属性面板"></aside>
   <div class="split split-h" id="spH" title="拖动调整时间轴高度，双击恢复默认"></div>
 
@@ -619,7 +641,9 @@ function buildCache(ch) {
 
 /* ===================== 小工具 ===================== */
 const r6 = v => Math.round(v * 1e6) / 1e6;
+const TRI_KEEP = new Map();   // 导入时记住原谱的时间分数（如 [142,79,144]），导出时原样写回，不被取整成 1920 分母
 function toTri(b) {
+  const kept = TRI_KEEP.get(b); if (kept) return kept.slice();
   const i = Math.floor(b + 1e-7), f = b - i;
   for (const d of [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64, 96, 128, 192]) {
     const n = Math.round(f * d);
@@ -628,7 +652,11 @@ function toTri(b) {
   const n = Math.round(f * 1920);
   return n === 1920 ? [i + 1, 0, 1] : [i, n, 1920];
 }
-function fromTri(a) { if (!Array.isArray(a)) return +a || 0; const d = a[2] || 1; return (a[0] || 0) + (a[1] || 0) / d; }
+function fromTri(a) {
+  if (!Array.isArray(a)) return +a || 0; const d = a[2] || 1, v = (a[0] || 0) + (a[1] || 0) / d;
+  if (d > 1 && a[1] && !TRI_KEEP.has(v)) TRI_KEEP.set(v, [a[0] || 0, a[1] || 0, d]);
+  return v;
+}
 
 /* ===================== 导入：RPE ===================== */
 function importRPE(j) {
@@ -653,7 +681,7 @@ function importRPE(j) {
     L.father = jl.father == null ? -1 : jl.father;
     const ex = {}; for (const k in jl) if (!['eventLayers', 'notes', 'Name', 'father', 'numOfNotes'].includes(k)) ex[k] = jl[k];
     if (jl.extended && jl.extended.scaleXEvents && jl.extended.scaleXEvents[0] && +jl.extended.scaleXEvents[0].start > 0 && +jl.extended.scaleXEvents[0].start !== 1) L.texScale = +jl.extended.scaleXEvents[0].start;
-    L.extra = ex; L.rpeImp = true; L.texScale0 = L.texScale;
+    L.extra = ex; L.rpeImp = true; L.texScale0 = L.texScale; L.numOrig = +jl.numOfNotes; L.noteN0 = (jl.notes || []).length;
     for (const lay of jl.eventLayers || []) {
       const ly = newLayer();
       if (lay) { cv(lay.moveXEvents, ly.moveX); cv(lay.moveYEvents, ly.moveY); cv(lay.rotateEvents, ly.rotate); ly.rotate.forEach(e => { e.a = -e.a; e.b = -e.b; }); /* RPE 旋转顺时针为正，内部与官谱一致(逆时针为正) */ cv(lay.alphaEvents, ly.alpha); cv(lay.speedEvents, ly.speed); }
@@ -819,9 +847,9 @@ function exportRPE(ch) {
   // 相邻事件首尾相接但数值不连续（瞬移）时，Phira 会把前一个事件插值到后一个事件的起始值，造成判定线“飘”。
   // 导出时把前一个事件提前 1/128 拍结束，留出缝隙，让它先到达自己的终值再保持到下一个事件开始。
   const GAP = 1 / 128;
-  const gapped = arr => arr.map((e, i) => {
+  const gapped = (arr, imp) => arr.map((e, i) => {   // imp：导入的线保持原谱事件时间，不做缝隙处理
     const nx = arr[i + 1];
-    if (nx && Math.abs(nx.s - e.e) < 1e-6 && Math.abs(nx.a - e.b) > 1e-6 && e.e - e.s > GAP * 2) return Object.assign({}, e, { e: e.e - GAP });
+    if (!imp && nx && Math.abs(nx.s - e.e) < 1e-6 && Math.abs(nx.a - e.b) > 1e-6 && e.e - e.s > GAP * 2) return Object.assign({}, e, { e: e.e - GAP });
     return e;
   });
   const evOut = e => {
@@ -836,11 +864,18 @@ function exportRPE(ch) {
     META,
     judgeLineList: ch.lines.concat(fxLines(ch)).map(L => {
       const base = L.rpeImp ? {} : { Group: 0, Texture: 'line.png', alphaControl: ctl('alpha', 1), anchor: [0.5, 0.5], bpmfactor: 1, isCover: 1, isGif: false, posControl: ctl('pos', 1), rotateWithFather: true, sizeControl: ctl('size', 1), skewControl: ctl('skew', 0), yControl: ctl('y', 1), zOrder: 0 };
-      const exX = (L.texScale && L.texScale !== 1 && L.texScale !== L.texScale0 && L.extra && L.extra.Texture && L.extra.Texture !== 'line.png') ? { extended: Object.assign({}, (L.extra && L.extra.extended) || {}, ['scaleXEvents', 'scaleYEvents'].reduce((o, k) => (o[k] = [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: L.texScale, endTime: [1, 0, 1], linkgroup: 0, start: L.texScale, startTime: [0, 0, 1] }], o), {})) } : {};
-      const hasT = L.extra && L.extra.Texture && L.extra.Texture !== 'line.png', ta = hasT ? (L.texAlpha == null ? 0.4 : L.texAlpha) : 1;
+      const hasTexF = L.extra && L.extra.Texture && L.extra.Texture !== 'line.png';
+      const fxMul = L.texScaleMul || L.txtScaleMul;
+      let exX = {};
+      if ((hasTexF || hasText(L)) && fxMul && fxMul !== 1) {   // 图片/文字线缩放倍率：等比缩放原 extended 事件，保留动画；无事件则写常量事件
+        const ext0 = (L.extra && L.extra.extended) || {}, mul = fxMul, ext1 = Object.assign({}, ext0);
+        for (const k of ['scaleXEvents', 'scaleYEvents']) ext1[k] = (ext0[k] && ext0[k].length) ? ext0[k].map(e => Object.assign({}, e, { start: r6((+e.start || 0) * mul), end: r6((+e.end || 0) * mul) })) : [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: r6((L.texScale || 1) * mul), endTime: [1, 0, 1], linkgroup: 0, start: r6((L.texScale || 1) * mul), startTime: [0, 0, 1] }];
+        exX = { extended: ext1 };
+      } else if (L.texScale && L.texScale !== 1 && L.texScale !== L.texScale0 && hasTexF) exX = { extended: Object.assign({}, (L.extra && L.extra.extended) || {}, ['scaleXEvents', 'scaleYEvents'].reduce((o, k) => (o[k] = [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: L.texScale, endTime: [1, 0, 1], linkgroup: 0, start: L.texScale, startTime: [0, 0, 1] }], o), {})) };
+      const hasT = L.extra && L.extra.Texture && L.extra.Texture !== 'line.png', ta = hasT ? (L.texAlpha == null ? (L.rpeImp ? 1 : 0.4) : L.texAlpha) : (hasText(L) && L.txtAlpha != null ? L.txtAlpha : 1);
       return Object.assign(base, L.extra || {}, exX, hasT && L.texAnc ? { anchor: L.texAnc } : {}, {
-        Name: L.name, father: L.father, numOfNotes: L.notes.length,
-        eventLayers: L.layers.map(ly => prune(L, { moveXEvents: gapped(ly.moveX).map(evOut), moveYEvents: gapped(ly.moveY).map(evOut), rotateEvents: gapped(ly.rotate).map(e => evOut(Object.assign({}, e, { a: -e.a, b: -e.b }))), alphaEvents: gapped(ly.alpha).map(e => evOut(ta === 1 ? e : Object.assign({}, e, { a: e.a * ta, b: e.b * ta }))), speedEvents: ly.speed.map(spOut) })),
+        Name: L.name, father: L.father, numOfNotes: (L.numOrig >= 0 && L.noteN0 === L.notes.length) ? L.numOrig : L.notes.filter(n => !n.fake).length,
+        eventLayers: L.layers.map(ly => prune(L, { moveXEvents: gapped(ly.moveX, L.rpeImp).map(evOut), moveYEvents: gapped(ly.moveY, L.rpeImp).map(evOut), rotateEvents: gapped(ly.rotate, L.rpeImp).map(e => evOut(Object.assign({}, e, { a: -e.a, b: -e.b }))), alphaEvents: gapped(ly.alpha, L.rpeImp).map(e => evOut(ta === 1 ? e : Object.assign({}, e, { a: e.a * ta, b: e.b * ta }))), speedEvents: ly.speed.map(spOut) })),
         notes: L.notes.map(n => Object.assign({ above: n.above ? 1 : 2, alpha: n.alpha, endTime: toTri(n.type === 2 ? n.e : n.s), isFake: n.fake ? 1 : 0, positionX: r6(n.x), size: n.size, speed: n.speed, startTime: toTri(n.s), type: n.type, visibleTime: 999999, yOffset: n.yo || 0 }, n.ex || {}))
       });
     })
@@ -953,7 +988,7 @@ const SNAPS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48];
 const XSNAPS = [[0, '自由'], [5, '5'], [15, '15'], [45, '45'], [75.9375, '1 官谱单位'], [135, '135']];
 const MIME = { mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
 const PEAK_RATE = 200;
-const LAY_KEY = 'phira-layout-v1'; let LAY = { insp: 320, tlD: 0, tlM: 360, stageM: 0.5, tlW: 460 };
+const LAY_KEY = 'phira-layout-v1'; let LAY = { insp: 320, inspH: 0, tlD: 0, tlM: 360, stageM: 0.5, tlW: 420 };
 
 const S = {
   chart: null, C: null, selLine: 0, tool: 'select', snap: 4, xsnap: 45, layer: 0, tab: 'notes',
@@ -1097,7 +1132,7 @@ function stopSrc() { if (P.wa) { try { P.wa.src.stop(); } catch (e) { } P.wa = n
 function startAudioAt(t) {
   const m = S.music; stopSrc(); if (m) m.el.pause();
   _olat = (AC && AC.outputLatency) || 0;   // 播放期间固定，避免 Safari 上延迟值抖动导致指针来回跳
-  P.hitUpTo = t + latency(); P.audioReady = false; P.audioStart = performance.now(); P.dead = false; P.mode = '';
+  P.hitUpTo = t + latency(); P.audioReady = false; P.audioStart = performance.now(); P.dead = false; P.mode = ''; P.t0 = t; P.jumps = [];
   if (!m) return;
   const at = t + offSec();
   if (m.buffer && AC) {            // 首选：WebAudio 缓冲播放，以音频硬件时钟为准
@@ -1158,6 +1193,117 @@ function hitFx(px, py) {   // 预览画面里点中的特效图（后加的在�
   for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], b = fxBox(f); if (!b) continue; const dx = px - (cx + f.x * S.stW / 1350), dy = py - (cy - f.y * S.stW / 1350), a = (f.rot || 0) * Math.PI / 180, lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a); if (Math.abs(lx) <= b.w / 2 && Math.abs(ly) <= b.h / 2) return i; }
   return -1;
 }
+/* ===== 图片特效线（导入谱的 Texture 判定线，如小花/红心/骨头）：当前拍几何、点选、平移 ===== */
+const isTexLine = L => !!(L && L.extra && L.extra.Texture && L.extra.Texture !== 'line.png');
+function texScaleAt(L, beat) {   // 与 drawTexLine2 相同的当前拍缩放（含编辑器缩放倍率）
+  let sx = L.texScale || 1, sy = sx; const ext = L.extra && L.extra.extended;
+  if (ext && (ext.scaleXEvents || ext.scaleYEvents) && L.texScale === L.texScale0) {
+    const c = exParse(ext), a = exEval(c.sx, beat), b = exEval(c.sy, beat);
+    if (a != null) sx = a; if (b != null) sy = b; else if (a != null) sy = a;
+  }
+  const mul = L.texScaleMul || 1; return { sx: sx * mul, sy: sy * mul };
+}
+function texGeom(i, beat, W, H) {   // 预览像素坐标下的图片框（中心、旋转、尺寸、有效透明度）
+  const L = S.chart.lines[i]; if (!hasTex(L)) return null;
+  const w = lineWorld(i, beat, W, H, {}, 0), img = LTEX[L.extra.Texture].img, sc = texScaleAt(L, beat);
+  const dw = img.naturalWidth * W / 1350 * sc.sx, dh = img.naturalHeight * W / 1350 * sc.sy;
+  return { i, L, cx: W / 2 + w.x, cy: H / 2 - w.y, ang: -w.r * Math.PI / 180, dw, dh, alpha: w.a * (L.texAlpha == null ? 1 : L.texAlpha), z: +(L.extra.zOrder) || 0, sx: sc.sx, sy: sc.sy };
+}
+function hitTexLine(px, py) {   // 点中的图片特效线：zOrder 上层优先，同层后加的在上；近乎透明的跳过；小图给触屏容差
+  const W = S.stW, H = S.stH; if (!W || !H) return -1;
+  const beat = curBeat(), cand = [];
+  S.chart.lines.forEach((L, i) => { if (isTexLine(L)) { const g = texGeom(i, beat, W, H); if (g && g.alpha >= 20 && Math.abs(g.dw) > 0.5 && Math.abs(g.dh) > 0.5) cand.push(g); } });
+  cand.sort((a, b) => b.z - a.z || b.i - a.i);
+  for (const g of cand) {
+    const dx = px - g.cx, dy = py - g.cy, c = Math.cos(g.ang), sn = Math.sin(g.ang);
+    const lx = dx * c + dy * sn, ly = -dx * sn + dy * c;
+    const pad = (Math.abs(g.dw) < 70 || Math.abs(g.dh) < 70) ? 14 : 6;
+    if (Math.abs(lx) <= Math.abs(g.dw) / 2 + pad && Math.abs(ly) <= Math.abs(g.dh) / 2 + pad) return g.i;
+  }
+  return -1;
+}
+function texMoveOrig(L) {   // 记录 moveX/moveY 原始值，拖动时按总位移平移（保留原动画形状）
+  const pick = prop => { let li = L.layers.findIndex(ly => ly[prop].length); if (li < 0) { li = 0; L.layers[0][prop].push(mkEv(0, 1, 0, 0)); } return { li, vals: L.layers[li][prop].map(e => [e.a, e.b]) }; };
+  return { x: pick('moveX'), y: pick('moveY') };
+}
+function texTranslate(L, orig, dxLocal, dyLocal) {
+  orig.x.vals.forEach((v, k) => { const e = L.layers[orig.x.li].moveX[k]; if (e) { e.a = Math.round((v[0] + dxLocal) * 100) / 100; e.b = Math.round((v[1] + dxLocal) * 100) / 100; } });
+  orig.y.vals.forEach((v, k) => { const e = L.layers[orig.y.li].moveY[k]; if (e) { e.a = Math.round((v[0] + dyLocal) * 100) / 100; e.b = Math.round((v[1] + dyLocal) * 100) / 100; } });
+}
+function texWorldToLocal(L, dxW, dyW) {   // 世界位移 → 本线 local 位移（父线旋转时换算到父线坐标系）
+  const f = L.father;
+  if (f == null || f < 0 || f >= S.chart.lines.length) return [dxW, dyW];
+  const pr = lineWorldRaw(f, curBeat(), {}, 0).r * Math.PI / 180, c = Math.cos(pr), sn = Math.sin(pr);
+  return [dxW * c + dyW * sn, -dxW * sn + dyW * c];
+}
+
+/* ===== 插图（图片特效线）显示时间段：音轨小点条拖动/拉长短，大小只在预览区拖角 ===== */
+const IMG_STRIP = 18;   // 音轨顶部图片标志条高度（小点+细条，不遮音符）
+const imgAlphaAt = (L, b) => clamp(sumLayers(L, 'alpha', b), 0, 255);
+function imgSpanOf(L) {   // 显示时间段：优先编辑器写入的 phiraImgSpan，否则按 alpha 可见区间推导（首现→末隐）
+  const sp = L.extra && L.extra.phiraImgSpan;
+  if (Array.isArray(sp) && sp.length === 2 && isFinite(sp[0]) && isFinite(sp[1]) && sp[1] > sp[0]) return { s: Math.max(0, +sp[0]), e: +sp[1], exact: true };
+  const bps = new Set([0]);
+  for (const ly of L.layers) for (const e of ly.alpha) { if (e.s < BIG) bps.add(Math.max(0, e.s)); if (e.e < BIG) bps.add(Math.max(0, e.e)); }
+  const B = [...bps].sort((a, b) => a - b);
+  let s0 = null, e0 = null;
+  for (let k = 0; k < B.length; k++) {
+    const a = B[k], b = k + 1 < B.length ? B[k + 1] : a + 8, mid = (a + b) / 2;
+    if (imgAlphaAt(L, mid) > 20) { if (s0 == null) s0 = a; e0 = b; }
+  }
+  if (s0 == null) return { s: 0, e: 8, empty: true };
+  return { s: s0, e: Math.max(e0, s0 + 0.25) };
+}
+function imgGateSpan(L, ns, ne) {   // 把显示段改到 [ns,ne]：段内保留原 alpha 曲线（采样），段外 0；超出原可见范围的部分用原峰值补亮
+  const orig = imgSpanOf(L), bps = new Set([ns, ne]);
+  for (const ly of L.layers) for (const e of ly.alpha) { if (e.s > ns && e.s < ne) bps.add(e.s); if (e.e > ns && e.e < ne) bps.add(e.e); }
+  const B = [...bps].sort((a, b) => a - b);
+  let peak = 255; { let mx = 0; for (const b of B) mx = Math.max(mx, imgAlphaAt(L, b)); for (let k = 0; k + 1 < B.length; k++) mx = Math.max(mx, imgAlphaAt(L, (B[k] + B[k + 1]) / 2)); if (mx > 20) peak = mx; }
+  const val = b => { const a = imgAlphaAt(L, b); return (b < orig.s - 1e-9 || b > orig.e + 1e-9) && a <= 20 ? peak : a; };
+  const evs = [];
+  if (ns > 0) evs.push(mkEv(0, ns, 0, 0));
+  for (let k = 0; k + 1 < B.length; k++) evs.push(mkEv(B[k], B[k + 1], Math.round(val(B[k] + 1e-7) * 10) / 10, Math.round(val(B[k + 1] - 1e-7) * 10) / 10));
+  evs.push(mkEv(ne, ne, 0, 0));
+  L.layers.forEach((ly, i) => { ly.alpha = i === 0 ? evs : []; });
+  L.extra = L.extra || {}; L.extra.phiraImgSpan = [Math.round(ns * 10000) / 10000, Math.round(ne * 10000) / 10000];
+}
+function imgShiftTime(L, db) {   // 整体移时间：所有事件（含 extended）平移，动画形状不变，大小不变
+  if (!db) return;
+  for (const ly of L.layers) for (const k of PROPS) for (const e of ly[k]) { e.s = Math.max(0, e.s + db); if (e.e < BIG) e.e = Math.max(e.s, e.e + db); }
+  const ext = L.extra && L.extra.extended;
+  if (ext) { for (const k in ext) if (Array.isArray(ext[k])) for (const e of ext[k]) { if (e.startTime) e.startTime = toTri(Math.max(0, fromTri(e.startTime) + db)); if (e.endTime) e.endTime = toTri(Math.max(0, fromTri(e.endTime) + db)); } EXC.delete(ext); }
+  const sp = imgSpanOf(L); L.extra.phiraImgSpan = [Math.round((sp.s + db) * 10000) / 10000, Math.round((sp.e + db) * 10000) / 10000];
+}
+function addIllustrationLine(nm) {   // 新增插图 = 一条图片特效线：当前拍起显示 8 拍（淡入淡出），音轨小点条可调时间，预览拖角调大小
+  const b = Math.max(0, snapB(curBeat())), e = b + 8, fade = 0.25;
+  const L = defaultLine('插图 ' + nm.replace(/\.[^.]+$/, ''), 0);
+  L.layers[0].moveY = [mkEv(0, 1, 0, 0)];
+  L.layers[0].alpha = (b > 0 ? [mkEv(0, b, 0, 0)] : []).concat([mkEv(b, b + fade, 0, 255), mkEv(b + fade, e - fade, 255, 255), mkEv(e - fade, e, 255, 0), mkEv(e, e, 0, 0)]);
+  L.extra = { Texture: nm, zOrder: 1, phiraImgSpan: [b, e] }; L.texAlpha = 1;
+  const img = LTEX[nm] && LTEX[nm].img;
+  if (img && img.naturalWidth) L.texScale = Math.round(clamp(Math.min(900 / img.naturalWidth, 560 / img.naturalHeight, 1), 0.02, 1) * 10000) / 10000;
+  S.chart.lines.push(L); S.open.texfx = true; touch(); selectLine(S.chart.lines.length - 1);
+  seek(secOfBeat(b + fade + 0.05));   // 跳到淡入后，预览里立刻能看到并拖角调大小
+  toast('已新增插图：第 ' + fmtNum(b) + '–' + fmtNum(e) + ' 拍显示，音轨小点条调时间，预览拖角调大小');
+  return L;
+}
+function texHandleGeom() {   // 预览区选中图片的缩放角手柄几何（图片线或固定图片）
+  const W = S.stW, H = S.stH; if (!W || !H) return null;
+  const L = curLine();
+  if (isTexLine(L) && hasTex(L)) { const g = texGeom(S.selLine, curBeat(), W, H); if (g) return { kind: 'line', L, cx: g.cx, cy: g.cy, ang: g.ang, bw: Math.max(Math.abs(g.dw), 24), bh: Math.max(Math.abs(g.dh), 24) }; }
+  const f = (S.chart.fx || [])[S.selFx];
+  if (f) { const b = fxBox(f); if (b) return { kind: 'fx', f, cx: W / 2 + f.x * W / 1350, cy: H / 2 - f.y * W / 1350, ang: -(f.rot || 0) * Math.PI / 180, bw: Math.max(b.w, 24), bh: Math.max(b.h, 24) }; }
+  return null;
+}
+function hitTexHandle(px, py) {
+  const g = texHandleGeom(); if (!g) return null;
+  const c = Math.cos(g.ang), sn = Math.sin(g.ang);
+  for (const [hx, hy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const lx = hx * g.bw / 2, ly = hy * g.bh / 2, wx = g.cx + lx * c - ly * sn, wy = g.cy + lx * sn + ly * c;
+    if (Math.hypot(px - wx, py - wy) < 20) return g;
+  }
+  return null;
+}
 /* ===== 贴图线：按 extended 里的 缩放X/缩放Y/颜色 事件逐帧绘制（和游戏一致），不再只取第一个缩放值 ===== */
 const EXC = new WeakMap();
 function exParse(ext) {
@@ -1172,6 +1318,80 @@ function exEval(evs, beat, col) {
   const e = evs[lo]; if (beat >= e.e) return e.b;
   const k = evEase(e, (beat - e.s) / (e.e - e.s));
   return col ? e.a.map((v, i) => v + (e.b[i] - v) * k) : e.a + (e.b - e.a) * k;
+}
+/* ===== 文字线：extended.textEvents（逐字显示的对话框文字），字体用包里的 .otf/.ttf ===== */
+const TXTF = { fam: [] };   // 包内字体的 family 名
+function textParse(ext) {
+  const c = EXC.get(ext), key = '_txt'; if (c && c[key]) return c[key];
+  const ev = (ext.textEvents || []).map(e => ({ s: fromTri(e.startTime), e: fromTri(e.endTime), a: String(e.start == null ? '' : e.start), b: String(e.end == null ? '' : e.end) })).sort((p, q) => p.s - q.s);
+  const o = exParse(ext); o[key] = ev; return ev;
+}
+function textAt(ext, beat) {
+  const ev = textParse(ext); let lo = -1;
+  for (let i = 0; i < ev.length && ev[i].s <= beat; i++) lo = i;
+  if (lo < 0) return '';
+  const e = ev[lo]; if (beat >= e.e || e.e <= e.s) return e.b;
+  const k = (beat - e.s) / (e.e - e.s);
+  if (e.b.startsWith(e.a)) return e.b.slice(0, e.a.length + Math.floor((e.b.length - e.a.length) * k + 1e-9));
+  return k < 1 ? e.a : e.b;
+}
+const hasText = L => !!(L.extra && L.extra.extended && L.extra.extended.textEvents && L.extra.extended.textEvents.length);
+const txtFont = px => px + 'px ' + (TXTF.fam.map(f => '"' + f + '"').concat(['"Noto Sans SC"', '"PingFang SC"', '"Microsoft YaHei"', 'monospace'])).join(',');
+function txtScaleAt(L, beat) {   // 当前拍文字缩放（含编辑器字号倍率 txtScaleMul）
+  const ext = L.extra && L.extra.extended; let sx = 1, sy = 1;
+  if (ext) { const c = exParse(ext), a = exEval(c.sx, beat), b = exEval(c.sy, beat); if (a != null) sx = a; sy = b == null ? sx : b; }
+  const mul = L.txtScaleMul || 1; return { sx: sx * mul, sy: sy * mul, baseSx: sx, baseSy: sy };
+}
+let TXTMC = null;
+function textGeom(i, beat, W, H) {   // 当前拍文字包围盒（预览像素）：多行、字号/缩放、旋转、父线、有效透明度
+  const L = S.chart.lines[i]; if (!hasText(L)) return null;
+  const txt = textAt(L.extra.extended, beat); if (!txt || !txt.trim()) return null;
+  const w = lineWorld(i, beat, W, H, {}, 0), sc = txtScaleAt(L, beat);
+  if (Math.abs(sc.sy) < 1e-6) return null;
+  const px = Math.max(4, 50 * W / 1350 * Math.abs(sc.sy));
+  if (!TXTMC) TXTMC = document.createElement('canvas').getContext('2d');
+  TXTMC.font = txtFont(px);
+  const rows = txt.split('\n');
+  const dw = Math.max(...rows.map(r => TXTMC.measureText(r).width)) * Math.abs(sc.sx / sc.sy);
+  const dh = rows.length * px * 1.25;
+  return { i, L, txt, cx: W / 2 + w.x, cy: H / 2 - w.y, ang: -w.r * Math.PI / 180, dw, dh, alpha: w.a * (L.txtAlpha == null ? 1 : L.txtAlpha), z: +(L.extra.zOrder) || 0, sx: sc.sx, sy: sc.sy };
+}
+function hitTextLine(px, py) {   // 点中的文字线：zOrder 上层优先，同层后加在上；近乎透明跳过；小字触屏容差
+  const W = S.stW, H = S.stH; if (!W || !H) return -1;
+  const beat = curBeat(), cand = [];
+  S.chart.lines.forEach((L, i) => { if (hasText(L) && !hasTex(L)) { const g = textGeom(i, beat, W, H); if (g && g.alpha >= 20 && g.dw > 0.5 && g.dh > 0.5) cand.push(g); } });
+  cand.sort((a, b) => b.z - a.z || b.i - a.i);
+  for (const g of cand) {
+    const dx = px - g.cx, dy = py - g.cy, c = Math.cos(g.ang), sn = Math.sin(g.ang);
+    const lx = dx * c + dy * sn, ly = -dx * sn + dy * c;
+    const pad = (g.dw < 90 || g.dh < 50) ? 14 : 8;
+    if (Math.abs(lx) <= g.dw / 2 + pad && Math.abs(ly) <= g.dh / 2 + pad) return g.i;
+  }
+  return -1;
+}
+function hitFxLine(px, py) {   // 图片线与文字线统一点选：按 zOrder、线号取最上层
+  const ti = hitTexLine(px, py), xi = hitTextLine(px, py);
+  if (ti < 0) return xi; if (xi < 0) return ti;
+  const tz = +(S.chart.lines[ti].extra.zOrder) || 0, xz = +(S.chart.lines[xi].extra.zOrder) || 0;
+  return (xz > tz || (xz === tz && xi > ti)) ? xi : ti;
+}
+function drawTextLine(ctx, L, w, W, beat) {
+  const ext = L.extra.extended, txt = textAt(ext, beat); if (!txt || w.a < 1) return;
+  const c = exParse(ext), sc = txtScaleAt(L, beat), sx = sc.sx, sy = sc.sy, col = exEval(c.col, beat, true) || [255, 255, 255];
+  if (Math.abs(sy) < 1e-6) return;
+  const px = Math.max(4, 50 * W / 1350 * sy);
+  ctx.save(); ctx.scale(sx / sy, 1);
+  ctx.font = txtFont(px); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = clamp(w.a / 255 * (L.txtAlpha == null ? 1 : L.txtAlpha), 0, 1);
+  ctx.fillStyle = 'rgb(' + col.map(v => Math.round(v)).join(',') + ')';
+  const rows = txt.split('\n'); rows.forEach((r, i) => ctx.fillText(r, 0, (i - (rows.length - 1) / 2) * px * 1.25));
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+async function loadPkgFonts(zip, names) {
+  TXTF.fam = [];
+  for (const n of names) {
+    if (!/\.(otf|ttf|woff2?)$/i.test(n)) continue;
+    try { const fam = 'PkgFont' + TXTF.fam.length, ff = new FontFace(fam, await zip.file(n).async('arraybuffer')); await ff.load(); document.fonts.add(ff); TXTF.fam.push(fam); } catch (e) { }
+  }
 }
 let TSC = null;   // 共用的一块临时画布：每帧着色都在这里画，不再为每种颜色新建画布（会把 iPad 内存撑爆）
 function tinted(img, c, dw, dh) {
@@ -1190,17 +1410,13 @@ function drawTexLine(ctx, L, w, W, beat) {
 }
 function drawTexLine2(ctx, L, w, W, beat) {
   const name = L.extra.Texture, img = LTEX[name].img, ext = L.extra.extended;
-  let sx = L.texScale || 1, sy = sx, col = null;
-  if (ext && (ext.scaleXEvents || ext.scaleYEvents || ext.colorEvents)) {
-    const c = exParse(ext);
-    if (L.texScale === L.texScale0) { const a = exEval(c.sx, beat), b = exEval(c.sy, beat); if (a != null) sx = a; if (b != null) sy = b; else if (a != null) sy = a; }
-    col = exEval(c.col, beat, true);
-  }
+  const _sc = texScaleAt(L, beat); let sx = _sc.sx, sy = _sc.sy, col = null;
+  if (ext && ext.colorEvents) col = exEval(exParse(ext).col, beat, true);
   const k = W / 1350, dw = img.naturalWidth * k * sx, dh = img.naturalHeight * k * sy;
   if (!dw || !dh || w.a < 1) return;   // 完全透明或缩到 0 的线不用画
   let src = img;
   if (col) { const r = Math.round(col[0]), g = Math.round(col[1]), b = Math.round(col[2]); if (r < 255 || g < 255 || b < 255) src = tinted(img, [r, g, b], Math.abs(dw), Math.abs(dh)); }
-  ctx.globalAlpha = clamp(w.a / 255, 0, 1); ctx.drawImage(src, -dw / 2, -dh / 2, dw, dh); ctx.globalAlpha = 1;
+  ctx.globalAlpha = clamp(w.a / 255 * (L.texAlpha == null ? 1 : L.texAlpha), 0, 1); ctx.drawImage(src, -dw / 2, -dh / 2, dw, dh); ctx.globalAlpha = 1;
 }
 function lineWorldRaw(i, beat, memo, depth) {   // 在谱面坐标系(1350×900)内合成父子关系，最后再缩放，避免父线旋转时子线轨道被拉伸
   if (memo[i]) return memo[i];
@@ -1234,6 +1450,12 @@ function mhSet(C) {   // 同一时刻有多个音符时使用高亮贴图
   return C._mh = m;
 }
 const cv_stage = $('#stage'), cv_tl = $('#tl');
+/* ---- 纯净模式：隐藏无按键判定线本体。CFG.pure=编辑时设置(持久化)；试玩/联机默认开，模式内切换只记 PURE_OVR，退出恢复 ---- */
+let PURE_OVR = null;
+function pureMode() { try { return !!((S.test && S.test.on) || (typeof NET !== 'undefined' && NET.open)); } catch (e) { return !!(S.test && S.test.on); } }
+function pureOn() { return pureMode() ? (PURE_OVR == null ? true : PURE_OVR) : !!(typeof CFG !== 'undefined' && CFG.pure); }
+const lineNoKey = L => !L.notes.some(n => !n.fake);   // 全是 fake(不判定)也算无按键
+function syncPureUi() { const el = $('#tPure'); if (el) { el.checked = pureOn(); el.title = pureMode() ? '纯净模式（试玩/联机默认开启，此处切换只对本次模式有效，退出恢复编辑设置）' : '纯净模式：隐藏没有任何按键的判定线本体（图片/文字保留）'; } }
 function drawStage() {
   const cv = cv_stage, ctx = cv.getContext('2d'), W = cv._w, H = cv._h, dpr = cv._dpr;
   if (!W) return;
@@ -1251,23 +1473,39 @@ function drawStage() {
   (ch.fx || []).forEach((f, i) => {   // 图片特效：固定在画面上，不跟判定线走
     const b = fxBox(f); if (!b) return; ctx.save(); ctx.translate(cx + f.x * W / 1350, cy - f.y * W / 1350); ctx.rotate(-(f.rot || 0) * Math.PI / 180);
     ctx.globalAlpha = clamp(f.alpha, 0, 1); ctx.drawImage(b.img, -b.w / 2, -b.h / 2, b.w, b.h); ctx.globalAlpha = 1;
-    if (S.assist && S.selFx === i) { ctx.strokeStyle = 'rgba(106,183,255,.8)'; ctx.lineWidth = 1; ctx.setLineDash([5, 4]); ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h); ctx.setLineDash([]); }
+    if (S.assist && S.selFx === i) { ctx.strokeStyle = 'rgba(106,183,255,.8)'; ctx.lineWidth = 1; ctx.setLineDash([5, 4]); ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h); ctx.setLineDash([]); for (const [hx, hy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(106,183,255,.95)'; ctx.lineWidth = 1.5; ctx.fillRect(hx * Math.max(b.w, 24) / 2 - 6, hy * Math.max(b.h, 24) / 2 - 6, 12, 12); ctx.strokeRect(hx * Math.max(b.w, 24) / 2 - 6, hy * Math.max(b.h, 24) / 2 - 6, 12, 12); } }
     ctx.restore();
   });
   ctx.lineCap = 'butt';
   const ord = ch.lines.map((_, i) => i); if (ch.lines.some(L => L.extra && +L.extra.zOrder)) ord.sort((a, b) => (+(ch.lines[a].extra && ch.lines[a].extra.zOrder) || 0) - (+(ch.lines[b].extra && ch.lines[b].extra.zOrder) || 0) || a - b);
   ord.forEach(i => {
-    const L = ch.lines[i], w = lw[i], sel = S.assist && i === S.selLine;
+    const L = ch.lines[i], w = lw[i], sel = S.assist && i === S.selLine, hideBody = pureOn() && lineNoKey(L);   // 纯净：无按键线只画图片/文字，不画线本体
     ctx.save(); ctx.translate(cx + w.x, cy - w.y); ctx.rotate(-w.r * Math.PI / 180);
-    if (hasTex(L)) drawTexLine(ctx, L, w, W, curBeat());
-    else {
+    if (hasTex(L)) { drawTexLine(ctx, L, w, W, beat);
+      if (sel) { const g = texGeom(i, beat, W, H); if (g) { const bw = Math.max(Math.abs(g.dw), 24), bh = Math.max(Math.abs(g.dh), 24);
+        ctx.strokeStyle = 'rgba(106,183,255,.95)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.strokeRect(-bw / 2, -bh / 2, bw, bh); ctx.setLineDash([]);
+        ctx.font = '600 ' + Math.max(10, H * 0.024) + 'px "Noto Sans SC", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+        const lab = '#' + i + ' ' + L.name + ' · ' + L.extra.Texture, tw = ctx.measureText(lab).width;
+        ctx.fillStyle = 'rgba(10,16,28,.82)'; ctx.fillRect(-bw / 2, -bh / 2 - Math.max(16, H * 0.034), tw + 10, Math.max(16, H * 0.034));
+        ctx.fillStyle = '#bfe0ff'; ctx.fillText(lab, -bw / 2 + 5, -bh / 2 - 3);
+        for (const [hx, hy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(106,183,255,.95)'; ctx.lineWidth = 1.5; ctx.fillRect(hx * bw / 2 - 6, hy * bh / 2 - 6, 12, 12); ctx.strokeRect(hx * bw / 2 - 6, hy * bh / 2 - 6, 12, 12); } } }
+    }
+    else if (hasText(L)) { try { drawTextLine(ctx, L, w, W, beat); } catch (e) { }
+      if (sel) { const g = textGeom(i, beat, W, H); if (g) { const bw = Math.max(g.dw, 30), bh = Math.max(g.dh, 24);
+        ctx.strokeStyle = 'rgba(106,183,255,.95)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.strokeRect(-bw / 2, -bh / 2, bw, bh); ctx.setLineDash([]);
+        ctx.font = '600 ' + Math.max(10, H * 0.024) + 'px "Noto Sans SC", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+        const lab = '#' + i + ' ' + L.name + ' · 文字', tw = ctx.measureText(lab).width;
+        ctx.fillStyle = 'rgba(10,16,28,.82)'; ctx.fillRect(-bw / 2, -bh / 2 - Math.max(16, H * 0.034), tw + 10, Math.max(16, H * 0.034));
+        ctx.fillStyle = '#bfe0ff'; ctx.fillText(lab, -bw / 2 + 5, -bh / 2 - 3); } }
+    }
+    else if (!hideBody) {
     ctx.strokeStyle = 'rgba(255,238,170,' + (w.a / 255) + ')'; ctx.lineWidth = Math.max(1.5, H * 0.0075) * CFG.lineW;
     ctx.beginPath(); ctx.moveTo(-W * 3, 0); ctx.lineTo(W * 3, 0); ctx.stroke(); }
-    if (S.assist && w.a < 20) { ctx.setLineDash([6, 8]); ctx.strokeStyle = 'rgba(255,238,170,.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-W * 3, 0); ctx.lineTo(W * 3, 0); ctx.stroke(); ctx.setLineDash([]); }
-    if (sel) { ctx.strokeStyle = 'rgba(106,183,255,.9)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-W * 3, -H * .006); ctx.lineTo(W * 3, -H * .006); ctx.stroke(); }
+    if (S.assist && w.a < 20 && !hideBody) { ctx.setLineDash([6, 8]); ctx.strokeStyle = 'rgba(255,238,170,.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-W * 3, 0); ctx.lineTo(W * 3, 0); ctx.stroke(); ctx.setLineDash([]); }
+    if (sel && !hideBody) { ctx.strokeStyle = 'rgba(106,183,255,.9)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-W * 3, -H * .006); ctx.lineTo(W * 3, -H * .006); ctx.stroke(); }
     ctx.restore();
   });
-  if (CFG.showPath && ch.lines[S.selLine]) {   // 选中判定线的运动轨迹
+  if (CFG.showPath && ch.lines[S.selLine] && !(pureOn() && lineNoKey(ch.lines[S.selLine]))) {   // 选中判定线的运动轨迹
     const bNow = curBeat(), pts = [], step = 1 / 8;
     for (let b = Math.max(0, bNow - 1); b <= bNow + CFG.pathBeats + 1e-6; b += step) { const w = lineWorld(S.selLine, b, W, H, {}, 0); pts.push([cx + w.x, cy - w.y, b]); }
     let moved = false; for (const p of pts) if (Math.abs(p[0] - pts[0][0]) > 0.5 || Math.abs(p[1] - pts[0][1]) > 0.5) { moved = true; break; }
@@ -1350,6 +1588,7 @@ function drawStage() {
   if (S.assist) {
     ctx.font = Math.max(10, H * 0.028) + 'px "JetBrains Mono", monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
     ch.lines.forEach((L, i) => {
+      if (pureOn() && lineNoKey(L)) return;
       const w = lw[i]; ctx.fillStyle = i === S.selLine ? 'rgba(106,183,255,1)' : 'rgba(255,255,255,.45)';
       ctx.fillText('#' + i, cx + w.x + 6, cy - w.y - 4);
     });
@@ -1549,6 +1788,40 @@ function secDrums() {
 function snapX(v, e) { v = clamp(v, -675, 675); return (S.xsnap && !(e && e.altKey)) ? clamp(Math.round(v / S.xsnap) * S.xsnap, -675, 675) : v; }
 const noteColor = n => ({ 1: CV.tap, 2: CV.tap, 3: CV.flick, 4: CV.drag })[n.type];
 
+const IMG_COL = ['#6ab7ff', '#ffb84a', '#4ad6a0', '#ff6c88', '#b58cff', '#ffe066'];
+function drawImgStrip(ctx, W, H) {   // 音轨顶部小点条：每张插图/图片线一个小点+细范围条，选中加粗带端点
+  ctx.save(); ctx.beginPath(); ctx.rect(GUT, HEAD, W - GUT, IMG_STRIP); ctx.clip();
+  ctx.fillStyle = 'rgba(106,183,255,.07)'; ctx.fillRect(GUT, HEAD, W - GUT, IMG_STRIP);
+  S.chart.lines.forEach((L, i) => {
+    if (!isTexLine(L)) return;
+    const sp = imgSpanOf(L), x1 = bx(sp.s), x2 = Math.max(bx(sp.e), x1 + 4);
+    if (x2 < GUT - 4 || x1 > W + 4) return;
+    const sel = i === S.selLine, y = HEAD + 3 + (i % 3) * 5 + 2, col = IMG_COL[i % IMG_COL.length];
+    ctx.globalAlpha = sel ? 1 : .55; ctx.fillStyle = col;
+    ctx.fillRect(x1, y - (sel ? 2 : 1.5), x2 - x1, sel ? 4 : 3);
+    ctx.beginPath(); ctx.arc(x1, y, sel ? 4 : 2.6, 0, 6.2832); ctx.fill();   // 图片标志小点
+    ctx.beginPath(); ctx.arc(x2, y, sel ? 4 : 2.6, 0, 6.2832); ctx.fill();
+    if (sel) { ctx.fillStyle = '#fff'; ctx.fillRect(x1 - 1, y - 5, 2, 10); ctx.fillRect(x2 - 1, y - 5, 2, 10);
+      ctx.font = '10px "Noto Sans SC", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#bfe0ff';
+      ctx.fillText('#' + i + ' ' + L.name + ' ' + fmtNum(sp.s) + '–' + fmtNum(sp.e) + '拍', Math.min(x1 + 8, W - 150), HEAD + IMG_STRIP / 2); }
+    ctx.globalAlpha = 1;
+  });
+  ctx.restore();
+}
+function hitImgStrip(x, y) {
+  if (y < HEAD || y > HEAD + IMG_STRIP || x < GUT) return null;
+  const cand = [];
+  S.chart.lines.forEach((L, i) => {
+    if (!isTexLine(L)) return;
+    const sp = imgSpanOf(L), x1 = bx(sp.s), x2 = Math.max(bx(sp.e), x1 + 4), ry = HEAD + 3 + (i % 3) * 5 + 2;
+    if (x >= x1 - 9 && x <= x2 + 9 && Math.abs(y - ry) <= 8) cand.push({ i, L, sp, x1, x2, ry });
+  });
+  if (!cand.length) return null;
+  cand.sort((a, b) => (b.i === S.selLine) - (a.i === S.selLine) || Math.abs(y - a.ry) - Math.abs(y - b.ry) || ((+(b.L.extra.zOrder) || 0) - (+(a.L.extra.zOrder) || 0)) || b.i - a.i);
+  const c = cand[0], dl = Math.abs(x - c.x1), dr = Math.abs(x - c.x2);
+  c.part = (c.x2 - c.x1 < 26) ? (dl <= dr ? 'l' : 'r') : (dl < 11 ? 'l' : dr < 11 ? 'r' : 'body');
+  return c;
+}
 function drawTL() {
   const cv = cv_tl, ctx = cv.getContext('2d'), W = cv._w, H = cv._h;
   if (!W) return;
@@ -1561,6 +1834,7 @@ function drawTL() {
   const tm = cache().tm;
   drawWave(ctx, W, tm);
   if (S.tab === 'notes') drawNotesBody(ctx, W, H); else drawEventsBody(ctx, W, H);
+  drawImgStrip(ctx, W, H);
   drawDrums(ctx, W, H);
   drawRuler(ctx, W, H);
   // 播放头
@@ -1573,7 +1847,7 @@ function drawTL() {
   ctx.fillStyle = CV.gutter; ctx.fillRect(0, 0, GUT, H);
   ctx.strokeStyle = CV.grid; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(GUT - .5, 0); ctx.lineTo(GUT - .5, H); ctx.moveTo(0, HEAD - .5); ctx.lineTo(W, HEAD - .5); ctx.stroke();
   ctx.fillStyle = CV.dim; ctx.font = '10px "JetBrains Mono", monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  ctx.fillText('拍', GUT - 8, RUL / 2); ctx.fillText('波形', GUT - 8, RUL + WAV / 2);
+  ctx.fillText('拍', GUT - 8, RUL / 2); ctx.fillText('波形', GUT - 8, RUL + WAV / 2); ctx.fillText('图片', GUT - 8, HEAD + IMG_STRIP / 2);
   if (S.tab === 'notes') {
     for (const v of [675, 450, 225, 0, -225, -450, -675]) { ctx.fillText(String(v), GUT - 8, clamp(nY(v), HEAD + 7, H - 7)); }
   } else drawEventLabels(ctx);
@@ -1769,6 +2043,13 @@ function onDown(e) {
   if (e.button === 2) { rightClick(x, y); return; }
   if (y < HEAD) { if (x > GUT) { scrubTo(x); D = { k: 'scrub' }; } return; }
   if (x < GUT) return;
+  const ih = hitImgStrip(x, y);
+  if (ih) {   // 音轨图片小点条：点选 + 拖动移时间 / 拖两端拉长短（只调时间，不改大小）
+    S.selLine = ih.i; S.selFx = -1; S.selNotes.clear(); S.selEv = null; S.layer = clamp(S.layer, 0, ih.L.layers.length - 1); S.open.texfx = true; syncLineSel();
+    const cb = curBeat(); if (cb < ih.sp.s || cb > ih.sp.e) seek(secOfBeat(ih.sp.s + Math.min(0.3, (ih.sp.e - ih.sp.s) / 2)));
+    D = { k: 'imgspan', part: ih.part, L: ih.L, sp0: { s: ih.sp.s, e: ih.sp.e }, state0: JSON.stringify({ layers: ih.L.layers, extra: ih.L.extra }), x0: x, undone: false, started: false };
+    renderInsp(); return;
+  }
   if (S.tab === 'notes') downNotes(x, y, e); else downEvents(x, y, e);
 }
 function rightClick(x, y) {
@@ -1825,6 +2106,16 @@ function onMove(e) {
     for (const n of curLine().notes) { const q = noteRect(n); if (q.r >= l && q.l <= r && q.b >= t && q.t <= b) set.add(n); }
     S.selNotes = set; return;
   }
+  if (D.k === 'imgspan') {
+    if (!D.started && Math.abs(x - D.x0) < 3) return; D.started = true;
+    if (!D.undone) { pushUndo(); D.undone = true; }
+    const st = JSON.parse(D.state0); D.L.layers = st.layers; D.L.extra = st.extra;   // 从拖动前状态重算，避免累积误差
+    const db = snapB(xb(x), e) - snapB(xb(D.x0), e), minLen = 1 / S.snap;
+    if (D.part === 'body') imgShiftTime(D.L, Math.max(db, -D.sp0.s));
+    else if (D.part === 'l') imgGateSpan(D.L, clamp(D.sp0.s + db, 0, D.sp0.e - minLen), D.sp0.e);
+    else imgGateSpan(D.L, D.sp0.s, Math.max(D.sp0.s + minLen, D.sp0.e + db));
+    touch(); return;
+  }
   if (D.k === 'resize') {
     if (!D.undone) { pushUndo(); D.undone = true; }
     D.n.e = Math.max(D.n.s + 1 / S.snap, snapB(xb(x), e)); touch(); return;
@@ -1859,7 +2150,8 @@ function updCursor(x, y) {
   let c = 'default';
   if (S.tool === 'pan') c = 'grab';
   else if (y >= HEAD && x > GUT) {
-    if (S.tab === 'notes') { const h2 = hitNote(x, y); c = h2 ? (h2.edge ? 'ew-resize' : 'move') : (S.tool === 'select' ? 'crosshair' : 'copy'); }
+    const ih2 = hitImgStrip(x, y); if (ih2) c = ih2.part === 'body' ? 'move' : 'ew-resize';
+    else if (S.tab === 'notes') { const h2 = hitNote(x, y); c = h2 ? (h2.edge ? 'ew-resize' : 'move') : (S.tool === 'select' ? 'crosshair' : 'copy'); }
     else { const h2 = hitEvent(x, y); c = h2 ? ({ a: 'ns-resize', b: 'ns-resize', l: 'ew-resize', r: 'ew-resize', body: 'move' })[h2.part] : 'copy'; }
   } else if (y < HEAD && x > GUT) c = 'col-resize';
   cv_tl.style.cursor = c;
@@ -1951,15 +2243,28 @@ function initTest() {
   cv_stage.addEventListener('pointermove', e => { if (T.ptr.has(e.pointerId)) T.ptr.set(e.pointerId, stagePt(e)); }, true);
   const up = e => { T.ptr.delete(e.pointerId); };
   cv_stage.addEventListener('pointerup', up, true); cv_stage.addEventListener('pointercancel', up, true);
-  $('#tTest').onchange = e => { T.on = e.target.checked; T.ptr.clear(); if (T.on) toast('试玩模式：播放时点击预览画面，在音符到达判定线时按下'); };
+  $('#tTest').onchange = e => { T.on = e.target.checked; T.ptr.clear(); PURE_OVR = null; syncPureUi(); if (T.on) toast('试玩模式：播放时点击预览画面，在音符到达判定线时按下（纯净模式已默认开启）'); };
+  const tp = $('#tPure'); if (tp) tp.onchange = e => { if (pureMode()) PURE_OVR = e.target.checked; else { CFG.pure = e.target.checked; saveCfg(); } syncPureUi(); toast('纯净模式' + (pureOn() ? '开：无按键的判定线已隐藏' : '关')); }; syncPureUi();
 }
 function initStageEdit() {
   initTest();
   cv_stage.addEventListener('contextmenu', e => { e.preventDefault(); const p = stagePt(e), r = hitStage(p.x, p.y); if (r) { pushUndo(); const L = S.chart.lines[r.li]; L.notes = L.notes.filter(q => q !== r.n); S.selNotes.delete(r.n); touch(); selChanged(); toast('已删除音符'); } });
   cv_stage.addEventListener('pointerdown', e => {
-    const p = stagePt(e), r = hitStage(p.x, p.y);
+    const p = stagePt(e);
+    if (S.tool !== 'tap' && S.tool !== 'hold' && S.tool !== 'flick' && S.tool !== 'drag') {
+      const hg = hitTexHandle(p.x, p.y);
+      if (hg) { try { cv_stage.setPointerCapture(e.pointerId); } catch (x) { } if (S.playing) pause();
+        TD = { kind: 'texscale', g: hg, origMul: hg.kind === 'line' ? (hg.L.texScaleMul || 1) : hg.f.scale, undone: false }; return; }
+    }
+    const r = hitStage(p.x, p.y);
     if (!r) {
-      if (S.tool !== 'tap' && S.tool !== 'hold' && S.tool !== 'flick' && S.tool !== 'drag') { const fi = hitFx(p.x, p.y); if (fi >= 0) { const f = S.chart.fx[fi]; cv_stage.setPointerCapture(e.pointerId); if (S.playing) pause(); S.selFx = fi; S.selNotes.clear(); renderInsp(); TD = { x0: p.x, y0: p.y, f, tx: f.x, ty: f.y, undone: false }; return; } }
+      if (S.tool !== 'tap' && S.tool !== 'hold' && S.tool !== 'flick' && S.tool !== 'drag') {
+        const ti = hitFxLine(p.x, p.y);
+        if (ti >= 0) { const L = S.chart.lines[ti]; try { cv_stage.setPointerCapture(e.pointerId); } catch (x) { } if (S.playing) pause();
+          S.selLine = ti; S.selFx = -1; S.selNotes.clear(); S.selEv = null; S.layer = clamp(S.layer, 0, L.layers.length - 1); S.open.texfx = true; S.open.textfx = true; syncLineSel(); renderInsp();
+          const secEl = document.getElementById(hasText(L) && !hasTex(L) ? 'sec-textfx' : 'sec-texfx'); if (secEl) setTimeout(() => secEl.scrollIntoView({ block: 'nearest' }), 30);
+          TD = { kind: 'tex', x0: p.x, y0: p.y, L, orig: texMoveOrig(L), undone: false, moved: false }; return; }
+        const fi = hitFx(p.x, p.y); if (fi >= 0) { const f = S.chart.fx[fi]; cv_stage.setPointerCapture(e.pointerId); if (S.playing) pause(); S.selFx = fi; S.selNotes.clear(); renderInsp(); TD = { x0: p.x, y0: p.y, f, tx: f.x, ty: f.y, undone: false }; return; } }
       const tp = { tap: 1, hold: 2, flick: 3, drag: 4 }[S.tool], nowt = performance.now(), lc = S.lastStageClick;
       const dbl = lc && nowt - lc.t < 450 && Math.hypot(p.x - lc.x, p.y - lc.y) < 18;
       S.lastStageClick = { t: nowt, x: p.x, y: p.y };
@@ -1976,8 +2281,20 @@ function initStageEdit() {
   });
   cv_stage.addEventListener('pointermove', e => {
     const p = stagePt(e);
+    if (TD && TD.kind === 'texscale') {   // 预览拖角调大小（唯一调大小入口），时间不变
+      if (!TD.undone) { pushUndo(); TD.undone = true; }
+      const g = TD.g, dx = p.x - g.cx, dy = p.y - g.cy, c = Math.cos(g.ang), sn = Math.sin(g.ang);
+      const lx = dx * c + dy * sn, ly = -dx * sn + dy * c;
+      const ratio = clamp(Math.hypot(lx, ly) / Math.max(1, Math.hypot(g.bw / 2, g.bh / 2)), 0.02, 20);
+      if (g.kind === 'line') g.L.texScaleMul = clamp(TD.origMul * ratio, 0.005, 50); else g.f.scale = clamp(TD.origMul * ratio, 0.02, 30);
+      cv_stage.style.cursor = 'nwse-resize'; touch(); return; }
+    if (TD && TD.kind === 'tex') {
+      if (!TD.moved && Math.hypot(p.x - TD.x0, p.y - TD.y0) < 3) return;
+      if (!TD.undone) { pushUndo(); TD.undone = true; } TD.moved = true; cv_stage.style.cursor = 'grabbing';
+      const dxW = (p.x - TD.x0) * 1350 / S.stW, dyW = -(p.y - TD.y0) * 900 / S.stH, loc = texWorldToLocal(TD.L, dxW, dyW);
+      texTranslate(TD.L, TD.orig, loc[0], loc[1]); touch(); return; }
     if (TD) { if (!TD.undone) { pushUndo(); TD.undone = true; } TD.f.x = Math.round(TD.tx + (p.x - TD.x0) * 1350 / S.stW); TD.f.y = Math.round(TD.ty - (p.y - TD.y0) * 1350 / S.stW); touch(); return; }
-    if (!SD) { cv_stage.style.cursor = hitStage(p.x, p.y) ? 'grab' : 'default'; return; }
+    if (!SD) { cv_stage.style.cursor = hitTexHandle(p.x, p.y) ? 'nwse-resize' : (hitStage(p.x, p.y) || (S.tool !== 'tap' && S.tool !== 'hold' && S.tool !== 'flick' && S.tool !== 'drag' && (hitFxLine(p.x, p.y) >= 0 || hitFx(p.x, p.y) >= 0))) ? 'grab' : 'default'; return; }
     if (!SD.started && Math.hypot(p.x - SD.x0, p.y - SD.y0) < 4) return;
     SD.started = true; if (!SD.undone) { pushUndo(); SD.undone = true; }
     cv_stage.style.cursor = 'grabbing';
@@ -2213,16 +2530,81 @@ function secLines() {
         h('button', { class: 'danger', disabled: L.layers.length < 2, onclick: () => { pushUndo(); L.layers.splice(S.layer, 1); S.layer = Math.max(0, S.layer - 1); S.selEv = null; touch(); syncLayerSel(); renderInsp(); } }, '删当前层')))];
   return sec('lines', '判定线（' + ch.lines.length + '）', body, true);
 }
+function pickTexFile(cb) {   // 选一张图片并登记到 LTEX（同名不同图自动加前缀），回调文件名
+  pickFile('image/*', async file => { try { let nm = safeName(file.name); if (!/\.(png|jpe?g|webp)$/i.test(nm)) nm += '.png'; if (nm === 'line.png') nm = 'fx_line.png';
+    while (LTEX[nm] && LTEX[nm].blob.size !== file.size) nm = 'fx_' + nm; await addLineTex(nm, file); cb(nm, file); } catch (e) { toast('失败：' + e.message); } });
+}
+function secTexFx() {   // 选中图片特效线（Texture 判定线）时的编辑区
+  const ch = S.chart, L = curLine(); if (!isTexLine(L)) return null;
+  const beat = curBeat(), sc = texScaleAt(L, beat), lx = sumLayers(L, 'moveX', beat), ly = sumLayers(L, 'moveY', beat);
+  const body = [h('p', { class: 'hint' }, '插图/图片特效线 #' + S.selLine + '「' + L.name + '」：在预览画面用选择工具直接点图片即可选中，拖动整体平移（保留原动画）。')];
+  if (LTEX[L.extra.Texture]) body.push(h('img', { src: LTEX[L.extra.Texture].url, style: 'height:56px;max-width:100%;object-fit:contain;border-radius:4px;background:#222' }));
+  body.push(fld('贴图文件', inText(L.extra.Texture, v => { v = safeName(v); if (!v) return; pushUndo(); L.extra.Texture = v; touch(); renderInsp(); })));
+  body.push(h('div', { class: 'btnrow' },
+    h('button', { onclick: () => pickTexFile(nm => { pushUndo(); L.extra.Texture = nm; touch(); renderInsp(); toast('已替换图片：' + nm); }) }, '替换图片…'),
+    h('button', { onclick: () => { pushUndo(); const c = JSON.parse(JSON.stringify(L)); c.name += ' 副本'; ch.lines.push(c); touch(); selectLine(ch.lines.length - 1); } }, '复制此线')));
+  { const sp = imgSpanOf(L); body.push(h('p', { class: 'hint' }, '显示时间：第 ' + fmtNum(sp.s) + '–' + fmtNum(sp.e) + ' 拍（在音轨顶部图片小点条拖动移时间、拖两端拉长短）。大小只能在预览区拖图片四角手柄调。')); }
+  body.push(fld('透明度 0–1', inNum(L.texAlpha == null ? 1 : L.texAlpha, v => { pushUndo(); L.texAlpha = clamp(v, 0, 1); touch(); }, { step: 0.05, min: 0, max: 1 })));
+  body.push(fld('zOrder（越大越上层）', inNum(+(L.extra.zOrder) || 0, v => { pushUndo(); L.extra.zOrder = Math.round(v); touch(); }, { step: 1 })));
+  const posEd = (axis, cur) => v => { pushUndo(); const orig = texMoveOrig(L); texTranslate(L, orig, axis === 'x' ? v - cur : 0, axis === 'y' ? v - cur : 0); touch(); renderInsp(); };
+  body.push(fld('位置 X（当前拍）', inNum(lx, posEd('x', lx), { step: 10 })), fld('位置 Y（当前拍）', inNum(ly, posEd('y', ly), { step: 10 })));
+  body.push(h('p', { class: 'hint' }, '位置微调会整体平移这条线的移动轨迹；预览拖角等比放大原缩放动画，未改时导出与原谱一致。'));
+  const d = sec('texfx', '插图/图片特效线 · ' + L.extra.Texture, body, true); d.id = 'sec-texfx'; return d;
+}
+function secTextFx() {   // 选中文字线（extended.textEvents）时的编辑区
+  const ch = S.chart, L = curLine(); if (!hasText(L) || hasTex(L)) return null;
+  const ext = L.extra.extended, beat = curBeat(), sc = txtScaleAt(L, beat);
+  const lx = sumLayers(L, 'moveX', beat), ly = sumLayers(L, 'moveY', beat);
+  const curTxt = textAt(ext, beat);
+  const evs = ext.textEvents;
+  let curIdx = -1; evs.forEach((e, k) => { if (fromTri(e.startTime) <= beat) curIdx = k; });
+  const body = [h('p', { class: 'hint' }, '文字线 #' + S.selLine + '「' + L.name + '」：预览里用选择工具直接点文字选中，拖动整体平移（保留原动画）。文字存在谱面 JSON 的 textEvents 里，字体用包内字体。')];
+  body.push(fld('当前拍文字', h('div', { class: 'hint', style: 'white-space:pre-wrap;word-break:break-all' }, curTxt || '（当前拍无文字，拖动播放头到有字处再点选）')));
+  if (curIdx >= 0) body.push(fld('改当前文字（结束文字）', inText(evs[curIdx].end, v => { pushUndo(); evs[curIdx].end = v; EXC.delete(ext); touch(); renderInsp(); })));
+  body.push(h('div', { class: 'btnrow' },
+    h('button', { onclick: () => { pushUndo(); const b = Math.max(0, snapB(beat));
+      evs.push({ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: '新文字', endTime: toTri(b + 4), linkgroup: 0, start: '', startTime: toTri(b) });
+      evs.sort((a, b2) => fromTri(a.startTime) - fromTri(b2.startTime)); EXC.delete(ext); touch(); renderInsp(); toast('已在第 ' + b + ' 拍新增文字事件'); } }, '在当前拍新增文字事件'),
+    h('button', { onclick: () => { pushUndo(); const c = JSON.parse(JSON.stringify(L)); c.name += ' 副本'; ch.lines.push(c); touch(); selectLine(ch.lines.length - 1); } }, '复制此线')));
+  body.push(h('p', { class: 'hint' }, '全部文字事件（' + evs.length + '）：起始文字→结束文字，逐字显示时起始填首字、结束填全句。'));
+  evs.forEach((e, k) => {
+    const ed = fn => v => { pushUndo(); fn(v); EXC.delete(ext); touch(); renderInsp(); };
+    body.push(h('div', { style: 'border:1px solid rgba(128,140,170,.25);border-radius:8px;padding:6px;margin:6px 0' },
+      h('div', { class: 'btnrow' }, h('span', { class: 'hint' }, '#' + k + (k === curIdx ? ' · 当前' : '')),
+        h('button', { class: 'danger', onclick: () => { pushUndo(); evs.splice(k, 1); EXC.delete(ext); touch(); renderInsp(); } }, '删除')),
+      fld('起始拍', inNum(fromTri(e.startTime), ed(v => { e.startTime = toTri(Math.max(0, v)); }), { step: 0.25 })),
+      fld('结束拍', inNum(fromTri(e.endTime), ed(v => { e.endTime = toTri(Math.max(0, v)); }), { step: 0.25 })),
+      fld('起始文字', inText(e.start, ed(v => { e.start = v; }))),
+      fld('结束文字', inText(e.end, ed(v => { e.end = v; })))));
+  });
+  body.push(fld('字号缩放（当前拍）', inNum(Math.abs(sc.sy), v => { v = clamp(Math.abs(v), 0.01, 30); pushUndo();
+    if (Math.abs(sc.baseSy) > 1e-6) L.txtScaleMul = v / Math.abs(sc.baseSy); else L.txtScaleMul = v;
+    touch(); renderInsp(); }, { step: 0.1, min: 0.01 })));
+  if (L.txtScaleMul && L.txtScaleMul !== 1) body.push(h('div', { class: 'btnrow' }, h('button', { onclick: () => { pushUndo(); L.txtScaleMul = 1; touch(); renderInsp(); } }, '字号恢复原样')));
+  body.push(fld('透明度 0–1', inNum(L.txtAlpha == null ? 1 : L.txtAlpha, v => { pushUndo(); L.txtAlpha = clamp(v, 0, 1); touch(); }, { step: 0.05, min: 0, max: 1 })));
+  body.push(fld('zOrder（越大越上层）', inNum(+(L.extra.zOrder) || 0, v => { pushUndo(); L.extra.zOrder = Math.round(v); touch(); }, { step: 1 })));
+  const posEd = (axis, cur) => v => { pushUndo(); const orig = texMoveOrig(L); texTranslate(L, orig, axis === 'x' ? v - cur : 0, axis === 'y' ? v - cur : 0); touch(); renderInsp(); };
+  body.push(fld('位置 X（当前拍）', inNum(lx, posEd('x', lx), { step: 10 })), fld('位置 Y（当前拍）', inNum(ly, posEd('y', ly), { step: 10 })));
+  body.push(h('p', { class: 'hint' }, '位置微调整体平移移动轨迹；字号等比放大原缩放动画，未改时导出 textEvents 与原谱一致。'));
+  const d = sec('textfx', '文字线 · ' + evs.length + ' 个文字事件', body, true); d.id = 'sec-textfx'; return d;
+}
 function secFx() {
   const ch = S.chart; ch.fx = ch.fx || []; const f = ch.fx[S.selFx];
   const chips = h('div', { class: 'chips' }); ch.fx.forEach((q, i) => chips.append(h('button', { class: 'chip' + (i === S.selFx ? ' on' : ''), onclick: () => { S.selFx = i; renderInsp(); } }, '#' + i + ' ' + q.name)));
   const add = h('button', { onclick: () => pickFile('image/*', async file => { try { pushUndo(); let nm = safeName(file.name); if (!/\.(png|jpe?g|webp)$/i.test(nm)) nm += '.png'; if (nm === 'line.png') nm = 'fx_line.png'; while (LTEX[nm] && LTEX[nm].blob.size !== file.size) nm = 'fx_' + nm; await addLineTex(nm, file); ch.fx.push({ name: nm, x: 0, y: 0, scale: 1, alpha: 0.4, rot: 0 }); S.selFx = ch.fx.length - 1; touch(); renderInsp(); toast('已添加图片特效，可在预览画面里拖动'); } catch (e) { toast('失败：' + e.message); } }) }, '添加图片…');
-  const body = [h('p', { class: 'hint' }, '图片固定在画面上（不跟判定线移动），默认低透明度。在预览画面里用选择工具直接拖动。导出时会自动生成一条没有音符的判定线来显示它，包里带上这张图。'), chips, h('div', { class: 'btnrow' }, add, f ? h('button', { class: 'danger', onclick: () => { pushUndo(); ch.fx.splice(S.selFx, 1); S.selFx = Math.min(S.selFx, ch.fx.length - 1); touch(); renderInsp(); } }, '删除') : null)];
+  const addLine = h('button', { onclick: () => pickTexFile(nm => { pushUndo(); addIllustrationLine(nm); }) }, '新增插图/特效…');
+  const addText = h('button', { onclick: () => { const txt = prompt('输入文字（逐字显示）', '新文字'); if (txt == null || !txt.trim()) return; pushUndo();
+    const b = Math.max(0, snapB(curBeat())), L = defaultLine('文字线', 0);
+    const constEv = v => [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: v, endTime: [1, 0, 1], linkgroup: 0, start: v, startTime: [0, 0, 1] }];
+    L.layers[0].moveY = [mkEv(0, 1, 0, 0)];
+    L.extra = { Texture: 'line.png', zOrder: 2, extended: { textEvents: [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: txt, endTime: toTri(b + 4), linkgroup: 0, start: txt.slice(0, 1), startTime: toTri(b) }], scaleXEvents: constEv(1), scaleYEvents: constEv(1) } };
+    ch.lines.push(L); S.open.textfx = true; touch(); selectLine(ch.lines.length - 1); toast('已新增文字线，可在预览画面里点选拖动'); } }, '新增文字线…');
+  const body = [h('p', { class: 'hint' }, '「新增插图/特效」生成和小花同类的图片特效线（可多张）：预览点选拖动、拖角调大小，音轨顶部图片小点条拖动移时间/拖两端拉长短。「新增文字线」和字幕同类。固定图片是旧式全程显示，预览拖角调大小。'), chips, h('div', { class: 'btnrow' }, addLine, add, addText, f ? h('button', { class: 'danger', onclick: () => { pushUndo(); ch.fx.splice(S.selFx, 1); S.selFx = Math.min(S.selFx, ch.fx.length - 1); touch(); renderInsp(); } }, '删除') : null)];
   if (f) {
     const up = (k, lo, hi) => v => { pushUndo(); f[k] = clamp(v, lo, hi); touch(); };
     body.push(h('img', { src: LTEX[f.name] ? LTEX[f.name].url : '', style: 'height:40px;max-width:100%;object-fit:contain;border-radius:4px;background:#222' }),
       fld('位置 X', inNum(f.x, up('x', -2000, 2000), { step: 10 })), fld('位置 Y', inNum(f.y, up('y', -2000, 2000), { step: 10 })),
-      fld('缩放', inNum(f.scale, up('scale', 0.02, 30), { step: 0.1 })), fld('透明度 0–1', inNum(f.alpha, up('alpha', 0, 1), { step: 0.05 })), fld('旋转 (度)', inNum(f.rot || 0, up('rot', -360, 360), { step: 5 })),
+      fld('透明度 0–1', inNum(f.alpha, up('alpha', 0, 1), { step: 0.05 })), fld('旋转 (度)', inNum(f.rot || 0, up('rot', -360, 360), { step: 5 })),
       h('button', { onclick: () => { pushUndo(); f.x = 0; f.y = 0; touch(); renderInsp(); } }, '回到画面中心'));
   }
   return sec('fx', '图片特效（' + ch.fx.length + '）', body, true);
@@ -2262,12 +2644,13 @@ function secAssets() {
   const m = S.music, im = S.image;
   const body = [
     h('div', { class: 'asset' }, h('div', null, h('b', null, '音乐'), h('small', null, m ? m.name + (m.dur ? ' · ' + fmtTime(m.dur).slice(0, 5) : '') : '未导入')), h('button', { onclick: () => pickFile('audio/*,.mp3,.ogg,.wav,.flac,.m4a,.aac', f => setMusic(f).catch(err => toast('音乐载入失败：' + err.message))) }, m ? '更换' : '选择')),
-    h('div', { class: 'asset' }, h('div', null, h('b', null, '插图'), h('small', null, im ? im.name : '未导入')), h('button', { onclick: () => pickFile('image/*,.png,.jpg,.jpeg,.webp', f => setImage(f)) }, im ? '更换' : '选择')),
+    h('div', { class: 'asset' }, h('div', null, h('b', null, '曲绘'), h('small', null, im ? im.name + '（包内 illustration，导出保留）' : '未导入（导出自动占位）')), h('button', { onclick: () => pickTexFile(nm => { pushUndo(); addIllustrationLine(nm); }) }, '新增插图/特效…')),
+    h('p', { class: 'hint' }, '画面里的插图已改为和小花一样的图片特效线，可多张：预览点选/拖动/拖角调大小，音轨小点条调显示时间。曲绘只是谱包封面，不再当全屏背景编辑。'),
     fld('音频延迟 (毫秒)', inNum(S.latMs || 0, v => { S.latMs = clamp(v, -500, 800); try { localStorage.setItem('phira-lat', String(S.latMs)); } catch (e) { } }, { step: 10 })),
     h('p', { class: 'hint' }, '画面比声音快就调大，画面比声音慢就调小。蓝牙耳机通常需要 150–250。'),
     h('p', { class: 'hint' }, '也可以把 .pez / .zip / .json / .pec / 音乐 / 图片直接拖进页面。')
   ];
-  return sec('assets', '音乐与插图', body, false);
+  return sec('assets', '音乐与曲绘', body, false);
 }
 function secKeys() {
   const rows = KEY_ROWS;
@@ -2275,7 +2658,7 @@ function secKeys() {
 }
 function renderInsp() {
   const el = $('#insp'), sc = el.scrollTop;
-  el.replaceChildren(secSel(), secLines(), secFx(), secMeta(), secBpm(), secMotion(), secAssets(), secDrums(), secKeys()); el.scrollTop = sc;
+  el.replaceChildren(...[secSel(), secTexFx(), secTextFx(), secLines(), secFx(), secMeta(), secBpm(), secMotion(), secAssets(), secDrums(), secKeys()].filter(Boolean)); el.scrollTop = sc;
 }
 
 /* ===================== 顶栏 / 工具栏同步 ===================== */
@@ -2285,7 +2668,7 @@ function setSide(up) { S.above = up; $$('#sideSeg button').forEach(b => b.classL
 function updSeek() { const sk = $('#tSeek'); sk.max = Math.round(songEnd() * 1000); }
 function applyLay() {
   const app = $('.app'), narrow = matchMedia('(max-width: 900px)').matches;
-  app.style.setProperty('--insp-w', clamp(LAY.insp, 220, Math.max(260, innerWidth * 0.6)) + 'px');
+  if (LAY.inspH) app.style.setProperty('--insp-h', clamp(LAY.inspH, 160, Math.max(220, innerHeight * 0.65)) + 'px'); else app.style.removeProperty('--insp-h');
   const th = narrow ? LAY.tlM : LAY.tlD;
   S.vert = !!CFG.vert && !narrow; app.classList.toggle('vert', S.vert); app.style.setProperty('--tl-w', clamp(LAY.tlW || 460, 300, Math.max(320, innerWidth * 0.6)) + 'px');
   if (th) app.style.setProperty('--tl-h', clamp(th, 150, Math.max(200, innerHeight - 160)) + 'px'); else app.style.removeProperty('--tl-h');
@@ -2295,9 +2678,9 @@ function saveLay() { try { localStorage.setItem(LAY_KEY, JSON.stringify(LAY)); }
 function bindSplit(el, kind) {
   el.addEventListener('pointerdown', e => {
     e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('on');
-    const narrow = matchMedia('(max-width: 900px)').matches, sx = e.clientX, sy = e.clientY, w0 = $('#insp').offsetWidth, h0 = $('.tl-pane').offsetHeight, f0 = LAY.stageM, tw0 = $('.tl-pane').offsetWidth;
+    const narrow = matchMedia('(max-width: 900px)').matches, sx = e.clientX, sy = e.clientY, ih0 = $('#insp').offsetHeight, h0 = $('.tl-pane').offsetHeight, f0 = LAY.stageM, tw0 = $('.tl-pane').offsetWidth;
     const mv = ev => {
-      if (kind === 'v') LAY.insp = w0 + (sx - ev.clientX);
+      if (kind === 'v') LAY.inspH = ih0 - (ev.clientY - sy);
       else if (kind === 'h' && S.vert) LAY.tlW = tw0 + (ev.clientX - sx);
       else if (kind === 'h') { const v = h0 + (sy - ev.clientY); if (narrow) LAY.tlM = v; else LAY.tlD = v; }
       else LAY.stageM = clamp(f0 + (ev.clientY - sy) / innerHeight, 0.2, 0.85);
@@ -2306,7 +2689,7 @@ function bindSplit(el, kind) {
     const up = () => { el.classList.remove('on'); el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); saveLay(); };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   });
-  el.addEventListener('dblclick', () => { LAY = { insp: 320, tlD: 0, tlM: 360, stageM: 0.5, tlW: 460 }; applyLay(); saveLay(); toast('已恢复默认布局'); });
+  el.addEventListener('dblclick', () => { LAY = { insp: 320, inspH: 0, tlD: 0, tlM: 360, stageM: 0.5, tlW: 420 }; applyLay(); saveLay(); toast('已恢复默认布局'); });
 }
 function setFull(on) {
   const w = $('#stageWrap'); if (w.classList.contains('fs') === on) return; w.classList.toggle('fs', on); document.body.classList.toggle('fsb', on);
@@ -2362,7 +2745,7 @@ function setImage(file) {
   const ext = ((file.name || 'bg.png').split('.').pop() || 'png').toLowerCase();
   if (S.image) URL.revokeObjectURL(S.image.url);
   const blob = new Blob([file], { type: MIME[ext] || 'image/png' }), url = URL.createObjectURL(blob), img = new Image(); img.src = url;
-  S.image = { img, url, blob, ext, name: file.name || ('bg.' + ext) }; renderInsp(); toast('已载入插图');
+  S.image = { img, url, blob, ext, name: file.name || ('bg.' + ext) }; renderInsp(); toast('已载入曲绘（导出保留）');
 }
 
 /* ===================== 导入 ===================== */
@@ -2406,7 +2789,7 @@ async function importPackage(file) {
   S.pkgExtra = names.filter(n => n !== chartName && n !== mName && n !== iName && n !== iy && n !== it);
   for (const k in LTEX) { URL.revokeObjectURL(LTEX[k].url); delete LTEX[k]; }
   for (const L of S.chart.lines.concat((S.chart.fx || []).map(f => ({ extra: { Texture: f.name } })))) { const t = L.extra && L.extra.Texture; if (t && t !== 'line.png') { const fn = find(t); if (fn) { try { await addLineTex(t, new Blob([await zip.file(fn).async('arraybuffer')])); } catch (e) { } } } }
-  S.C = null;
+  S.C = null; await loadPkgFonts(zip, S.pkgExtra);
   pause(); if (S.music) { URL.revokeObjectURL(S.music.url); S.music = null; } if (S.image) { URL.revokeObjectURL(S.image.url); S.image = null; }
   if (mName) { const buf = await zip.file(mName).async('arraybuffer'); await setMusic(new File([buf], mName.split('/').pop())); }
   if (iName) { const buf = await zip.file(iName).async('arraybuffer'); setImage(new File([buf], iName.split('/').pop())); }
@@ -2424,7 +2807,7 @@ async function handleFiles2(files) {
       if (ext === 'pez' || ext === 'zip') await importPackage(f);
       else if (['json', 'pec', 'txt'].includes(ext)) applyChart(parseChartText(await f.text()), null);
       else if (['mp3', 'ogg', 'wav', 'flac', 'm4a', 'aac'].includes(ext) || f.type.startsWith('audio/')) await setMusic(f);
-      else if (['png', 'jpg', 'jpeg', 'webp'].includes(ext) || f.type.startsWith('image/')) setImage(f);
+      else if (['png', 'jpg', 'jpeg', 'webp'].includes(ext) || f.type.startsWith('image/')) { let nm = safeName(f.name); if (!/\.(png|jpe?g|webp)$/i.test(nm)) nm += '.png'; if (nm === 'line.png') nm = 'fx_line.png'; while (LTEX[nm] && LTEX[nm].blob.size !== f.size) nm = 'fx_' + nm; await addLineTex(nm, f); pushUndo(); addIllustrationLine(nm); }
       else toast('不支持的文件：' + f.name);
       if (typeof netShare === 'function' && ['pez', 'zip', 'json', 'pec', 'txt'].includes(ext)) netShare(f);
     } catch (err) { console.error(err); openModal('导入失败', [h('p', null, f.name + ' (' + Math.round(f.size / 1024) + ' KB)'), h('p', { class: 'hint' }, String(err && err.message ? err.message : err))], [h('button', { class: 'prim', onclick: closeModal }, '知道了')]); }
@@ -2502,7 +2885,7 @@ async function saveFile(res) {
 function openExport() {
   const ch = S.chart; let kind = 'zip-rpe';
   const hasFather = ch.lines.some(l => l.father >= 0), layers = ch.lines.some(l => l.layers.length > 1), fakes = ch.lines.some(l => l.notes.some(n => n.fake));
-  const opts = [['zip-rpe', 'Phira 谱面包（RPE 格式）', '推荐。保留事件层、父子线、缓动。包内含 info.yml、谱面、音乐、插图。'], ['zip-pgr', 'Phira 谱面包（官谱 格式）', '官方 Phigros 谱面 v3，所有事件会展开为线性片段。'], ['json-rpe', '仅谱面 · RPE JSON', ''], ['json-pgr', '仅谱面 · 官谱 JSON', '']];
+  const opts = [['zip-rpe', 'Phira 谱面包（RPE 格式）', '推荐。保留事件层、父子线、缓动。包内含 info.yml、谱面、音乐、曲绘和插图图片。'], ['zip-pgr', 'Phira 谱面包（官谱 格式）', '官方 Phigros 谱面 v3，所有事件会展开为线性片段。'], ['json-rpe', '仅谱面 · RPE JSON', ''], ['json-pgr', '仅谱面 · 官谱 JSON', '']];
   const warn = h('div', { class: 'warns' });
   const upd = () => {
     warn.replaceChildren();
@@ -2512,7 +2895,7 @@ function openExport() {
       if (fakes) warn.append(h('p', null, '官谱不支持假音符，它们会被丢弃。'));
       warn.append(h('p', null, '缓动会被切成线性小段。'));
     }
-    if (kind.startsWith('zip')) { if (!S.music) warn.append(h('p', null, '尚未导入音乐，会自动放入一段静音音频（Phira 要求包内有音乐）。')); if (!S.image) warn.append(h('p', null, '尚未导入插图，会自动放入一张占位图。')); warn.append(h('p', { class: 'ok' }, '保存的是 .zip，Phira 可直接导入，也可以改名为 .pez。')); }
+    if (kind.startsWith('zip')) { if (!S.music) warn.append(h('p', null, '尚未导入音乐，会自动放入一段静音音频（Phira 要求包内有音乐）。')); if (!S.image) warn.append(h('p', null, '尚未导入曲绘，会自动放入一张占位图。')); warn.append(h('p', { class: 'ok' }, '保存的是 .zip，Phira 可直接导入，也可以改名为 .pez。')); }
   };
   const list = h('div', { class: 'radios' }, opts.map(([k, t, d]) => h('label', { class: 'radio' }, h('input', { type: 'radio', name: 'xk', value: k, checked: k === kind, onchange: () => { kind = k; upd(); } }), h('div', null, h('b', null, t), d ? h('small', null, d) : null))));
   upd();
@@ -2524,7 +2907,7 @@ function openExport() {
 /* ===================== 设置 / 使用说明 ===================== */
 const KEY_ROWS = [['空格', '播放 / 暂停'], ['V · H', '选择 · 平移工具'], ['1 2 3 4', 'Tap · Hold · Flick · Drag'], ['S', '切换上 / 下侧'], ['Tab', '音符 ⇄ 事件'], ['← →', '按吸附步进（Shift 整拍）'], ['Ctrl+Z / Y', '撤销 / 重做'], ['Ctrl+C / V / X', '复制 / 粘贴 / 剪切音符'], ['Ctrl+A', '全选音符'], ['Delete', '删除选中'], ['预览里拖音符', '横向改 X、纵向改时间'], ['Alt（拖动时）', '临时关闭吸附'], ['Shift（拖圆点）', '数值精调']];
 const CFG_KEY = 'phira-settings';
-const CFG_DEF = { fps: 0, dprStage: 2, dprTL: 2, hitFx: true, hitVol: 0.9, noteScale: 1, showHud: true, showFps: false, accent: '#ffd866', theme: 'auto', lpMs: 520, fxScale: 1.7, vert: true, autoDrum: false, skin: true, lineW: 1, showPath: true, pathBeats: 8 };
+const CFG_DEF = { fps: 0, dprStage: 2, dprTL: 2, hitFx: true, hitVol: 0.9, noteScale: 1, showHud: true, showFps: false, accent: '#ffd866', theme: 'auto', lpMs: 520, fxScale: 1.7, vert: true, autoDrum: false, skin: true, lineW: 1, showPath: true, pathBeats: 8, pure: false };
 const CFG = Object.assign({}, CFG_DEF);
 try { Object.assign(CFG, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) { }
 function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) { } }
@@ -2542,7 +2925,7 @@ function applyCfg() {
   root.style.setProperty('--accent-text', isLightTheme() ? 'rgb(' + Math.round(r * .6) + ',' + Math.round(g * .6) + ',' + Math.round(b * .6) + ')' : c);
   const cur = root.getAttribute('data-theme');   // 只在确实变化时才写属性，否则会和主题观察器互相触发导致死循环
   if (CFG.theme === 'auto') { if (cur !== null) root.removeAttribute('data-theme'); } else if (cur !== CFG.theme) root.setAttribute('data-theme', CFG.theme);
-  SKIN.on = !!CFG.skin; const ts = $('#tSkin'); if (ts) ts.checked = SKIN.on;
+  SKIN.on = !!CFG.skin; const ts = $('#tSkin'); if (ts) ts.checked = SKIN.on; syncPureUi();
 }
 function applyCfgLayout() { applyLay(); }
 function openSettings() {
@@ -2577,6 +2960,7 @@ function openSettings() {
       row('音符大小', rng('noteScale', 0.6, 1.6, 0.05, v => Math.round(v * 100) + '%')),
       row('判定线粗细', rng('lineW', 0.5, 2.5, 0.1, v => v.toFixed(1) + '×')),
       row('显示分数与连击', chk('showHud')),
+      row('纯净模式', chk('pure', syncPureUi), '隐藏没有任何按键的判定线本体（图片/文字特效保留）；试玩/联机时默认开启，模式内切换不改此设置'),
       row('显示判定线运动轨迹', chk('showPath'), '在预览画面中用虚线画出选中判定线接下来的运动路径'),
       row('轨迹预览长度', rng('pathBeats', 2, 24, 1, v => v + ' 拍'))),
     grp('音频与操作',
@@ -2756,7 +3140,14 @@ function frameBody(now) {
     if (P.mode === 'el' && m && m.buffer && AC && AC.state === 'running' && !P.dead) { startAudioAt(S.t); }   // 波形解码完成后无缝切到更稳的 WebAudio 时钟
     const c = audioClock(now);
     if (c === 'wait') adv = 0;
-    else if (typeof c === 'number') { const drift = c - (S.t + adv), el = P.mode === 'el'; if (Math.abs(drift) > (el ? 0.4 : 0.25)) adv += drift; else if (el) adv += drift * 0.01; else adv = Math.max(adv * 0.5, Math.min(adv * 1.5, adv + drift * 0.05)); }
+    else if (typeof c === 'number' && c < P.t0 - 0.002 && S.t <= P.t0 + 0.03 && now - P.audioStart < 3000) adv = 0;   // 声音还没出来（输出延迟）：时间停在起点，不要先跳到负数
+    else if (typeof c === 'number') { const drift = c - (S.t + adv), el = P.mode === 'el';
+      if (Math.abs(drift) > (el ? 0.4 : 0.25)) {
+        adv += drift;
+        // 音频时钟和画面时钟反复对不上（会表现为每 0.3 秒左右来回跳）：改用内部计时，别再来回跳
+        P.jumps = (P.jumps || []).filter(x => now - x < 3000); P.jumps.push(now);
+        if (P.jumps.length >= 4) { P.dead = true; adv = dt * S.rate; try { toast('音频计时不稳定，已改用内部计时'); } catch (e) { } }
+      } else if (el) adv += drift * 0.01; else adv = Math.max(adv * 0.5, Math.min(adv * 1.5, adv + drift * 0.05)); }
     else if (m && P.mode === 'el-pre' && S.t + offSec() >= 0) { startAudioAt(S.t); adv = 0; }
     S.t += adv;
     try { if (S.hit && !S.test.on) scheduleHits(S.t + latency()); } catch (e) { frameErr(e); }
@@ -2937,13 +3328,13 @@ function openSkinMaker() {
 const NET = { peer: null, conn: null, open: false, recv: false, last: null, ls: 0, opp: null, status: '未连接', room: '', isHost: false };
 const PEER_OPTS = window.PHIRA_PEER || {};
 function netSend(o) { if (NET.open && NET.conn && NET.conn.open) try { NET.conn.send(o); } catch (e) { } }
-function netClose() { const c = NET.conn, p = NET.peer; NET.conn = NET.peer = null; NET.open = false; NET.opp = null; NET.room = ''; NET.status = '未连接'; try { c && c.close(); } catch (e) { } try { p && p.destroy(); } catch (e) { } netUi(); }
+function netClose() { const c = NET.conn, p = NET.peer; NET.conn = NET.peer = null; NET.open = false; if (!(S.test && S.test.on)) PURE_OVR = null; syncPureUi(); NET.opp = null; NET.room = ''; NET.status = '未连接'; try { c && c.close(); } catch (e) { } try { p && p.destroy(); } catch (e) { } netUi(); }
 function netFail(msg) { netClose(); NET.status = msg; netUi(); }
 function netBind(c) {
   NET.conn = c;
-  const up = () => { NET.open = true; NET.status = '已连接'; toast('联机成功'); netUi(); if (NET.isHost && NET.last) netShare(NET.last, true); };
+  const up = () => { NET.open = true; PURE_OVR = null; syncPureUi(); NET.status = '已连接'; toast('联机成功（纯净模式已默认开启）'); netUi(); if (NET.isHost && NET.last) netShare(NET.last, true); };
   if (c.open) up(); else c.on('open', up);
-  c.on('close', () => { if (NET.conn !== c) return; NET.open = false; NET.conn = null; NET.opp = null; if (NET.isHost && NET.peer) NET.status = '房间 ' + NET.room + '，对方已离开，等待重新加入'; else NET.status = '已断开'; netUi(); });
+  c.on('close', () => { if (NET.conn !== c) return; NET.open = false; NET.conn = null; NET.opp = null; if (!(S.test && S.test.on)) PURE_OVR = null; syncPureUi(); if (NET.isHost && NET.peer) NET.status = '房间 ' + NET.room + '，对方已离开，等待重新加入'; else NET.status = '已断开'; netUi(); });
   c.on('error', e => { NET.status = '连接出错：' + (e && e.type || e); netUi(); });
   c.on('data', async m => {
     if (!m || typeof m !== 'object') return;
@@ -2961,7 +3352,7 @@ async function netShare(f, force) {
 }
 function netGo(remote) {
   if (!remote) netSend({ t: 'go' }); NET.opp = null; pause(); seek(0);
-  const T = $('#tTest'); if (T) { T.checked = true; S.test.on = true; } let n = 3; toast('对战开始：' + n);
+  const T = $('#tTest'); if (T) { T.checked = true; S.test.on = true; } syncPureUi(); let n = 3; toast('对战开始：' + n);
   const iv = setInterval(() => { n--; if (n > 0) toast('对战开始：' + n); else { clearInterval(iv); toast('开始！'); play(); } }, 1000);
 }
 function netHost(tr) {
@@ -3061,6 +3452,7 @@ button:active:not(:disabled){transform:translateY(1px)}
     ['全选本线音符', 'Ctrl+A', () => { S.selNotes = new Set(curLine().notes); S.selEv = null; selChanged(); }], ['复制选中', 'Ctrl+C', copyNotes], ['粘贴', 'Ctrl+V', pasteNotes], ['删除选中', 'Del', deleteSelection],
     ['时间轴放大', '', () => zoom(1.25)], ['时间轴缩小', '', () => zoom(0.8)],
     ['切换试玩模式', '', () => { const t = document.getElementById('tTest'); t.checked = !t.checked; t.dispatchEvent(new Event('change')); }],
+    ['切换纯净模式', '', () => { const t = document.getElementById('tPure'); t.checked = !t.checked; t.dispatchEvent(new Event('change')); }],
     ['全屏预览', '', click('bFull')], ['联机对战', '', () => openNet()], ['按键包制作 / 导入', '', () => openSkinMaker()], ['设置', '', click('bSet')], ['使用说明', '?', click('bHelp')], ['切换明 / 暗主题', '', click('bTheme')],
     ['检查谱面', '', () => runCheck()], ['分析声音（重复音色 / 人声）', '', () => analyzeDrums()], ['清除声音标记', '', () => clearDrums()],
     ['倍速 0.25×', '', () => { const s = document.getElementById('tRate'); s.value = '0.25'; s.dispatchEvent(new Event('change')); }], ['倍速 1×', '', () => { const s = document.getElementById('tRate'); s.value = '1'; s.dispatchEvent(new Event('change')); }]
