@@ -1198,8 +1198,65 @@ function demoChart() {
 }
 
 /* ===================== 播放 ===================== */
-let AC = null;
-function ensureAC() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } } if (AC && AC.state === 'suspended') AC.resume(); if (AC && typeof loadSkinSounds === 'function') loadSkinSounds(); }
+let AC = null, _acUnlocking = null, _acRecoverAt = 0;
+function ensureAC() {
+  if (AC && AC.state === 'closed') { AC = null; if (typeof SND !== 'undefined') { SND.buf = {}; SND.loading = false; SND.failed = false; } }
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } if (AC) AC.onstatechange = () => { if (AC && AC.state !== 'running' && S.playing && !document.hidden) recoverAudio('statechange'); }; }
+  if (AC && AC.state !== 'running') { try { const r = AC.resume(); if (r && r.catch) r.catch(() => { }); } catch (e) { } }
+  if (AC && typeof loadSkinSounds === 'function') loadSkinSounds();
+  return AC;
+}
+/* iOS 切后台/锁屏会把 AudioContext 置为 interrupted（不只是 suspended），resume 还可能挂起不返回。
+   统一解锁：resume 带超时重试 + 播一段静音缓冲完成 iOS 解锁；成功才算恢复。 */
+function unlockAudio() {
+  ensureAC(); if (!AC) return Promise.resolve(false);
+  if (AC.state === 'running') return Promise.resolve(true);
+  if (_acUnlocking) return _acUnlocking;
+  const tryOnce = () => new Promise(res => {
+    let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+    setTimeout(() => fin(AC && AC.state === 'running'), 900);
+    try { const r = AC.resume(); if (r && r.then) r.then(() => fin(AC.state === 'running')).catch(() => fin(false)); else fin(AC.state === 'running'); } catch (e) { fin(false); }
+  });
+  _acUnlocking = tryOnce().then(ok => ok || tryOnce()).then(ok => {
+    _acUnlocking = null;
+    if (ok && AC) { try { const b = AC.createBuffer(1, 1, 22050), src = AC.createBufferSource(); src.buffer = b; src.connect(AC.destination); src.start(0); } catch (e) { } if (typeof loadSkinSounds === 'function') loadSkinSounds(); }
+    return !!ok;
+  });
+  return _acUnlocking;
+}
+function audioHealthy() {
+  if (!S.playing) return false;
+  if (P.dead) return false;
+  if (P.mode === 'wa' || P.mode === 'wa-wait') return !!(AC && AC.state === 'running' && P.wa);
+  if (P.mode === 'el') return !!(S.music && !S.music.el.paused && !S.music.el.ended);
+  return !S.music;   // 无音乐时内部计时即健康
+}
+/* 系统暂停/上下文中断后恢复：先解锁，成功从当前位置重起音频；失败切 <audio> 元素兜底出声，再失败同步为暂停态，不假装在播。 */
+function recoverAudio(why) {
+  const now = performance.now(); if (now - _acRecoverAt < 600) return; _acRecoverAt = now;
+  unlockAudio().then(ok => {
+    if (!S.playing) return;
+    if (ok) { P.last = performance.now(); startAudioAt(S.t); return; }
+    const m = S.music;
+    if (m && P.mode !== 'el') { P.forceEl = true; P.last = performance.now(); startAudioAt(S.t); return; }
+    S.playing = false; P.mode = ''; updPlayBtn(); try { toast('音频被系统暂停，点播放继续'); } catch (e) { }
+  });
+}
+/* 切走浏览器：记住位置并真正停下（不让状态机假装播放）；切回：尝试解锁并从原位置续播，失败则停在暂停态等点播放。 */
+let _wasPlayingBeforeHide = false;
+function onPageHidden() {
+  if (S.playing) { _wasPlayingBeforeHide = true; const t = S.t; pause(); S.t = t; }
+}
+function onPageShown() {
+  unlockAudio().then(ok => {
+    if (_wasPlayingBeforeHide && !S.playing) { _wasPlayingBeforeHide = false; play(); }
+    else if (S.playing && !audioHealthy()) recoverAudio('shown');
+  });
+}
+document.addEventListener('visibilitychange', () => { document.hidden ? onPageHidden() : onPageShown(); });
+window.addEventListener('pagehide', onPageHidden);
+window.addEventListener('pageshow', onPageShown);
+window.addEventListener('focus', () => { if (S.playing && !audioHealthy()) recoverAudio('focus'); });
 const SND = { buf: {}, loading: false, failed: false };
 function dataBuf(u) { const b = atob(u.slice(u.indexOf(',') + 1)), n = b.length, a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = b.charCodeAt(i); return a.buffer; }   // 不用 fetch(data:)，Safari 打开本地文件时可能被拒
 function loadSkinSounds() {   // 解码皮肤自带的打击音；解码失败（如部分 Safari 不支持 ogg）时回退为合成提示音
@@ -1211,6 +1268,7 @@ function loadSkinSounds() {   // 解码皮肤自带的打击音；解码失败�
 }
 function beep(type, delay) {
   if (!AC) return;
+  if (AC.state !== 'running') { ensureAC(); return; }   // 上下文被系统挂起时不往冻结时钟里排打击音（会无声/回前台爆一串）
   if (typeof SKIN !== 'undefined') {
     loadSkinSounds(); const b = SND.buf[{ 1: 'click', 2: 'click', 3: 'flick', 4: 'drag' }[type]];
     if (!b) return;   // 皮肤音还在解码或失败：宁可漏一下，也不播合成提示音
@@ -1241,7 +1299,7 @@ function startAudioAt(t) {
   P.hitUpTo = t + latency(); P.audioReady = false; P.audioStart = performance.now(); P.dead = false; P.mode = ''; P.t0 = t; P.jumps = [];
   if (!m) return;
   const at = t + offSec();
-  if (m.buffer && AC) {            // 首选：WebAudio 缓冲播放，以音频硬件时钟为准
+  if (m.buffer && AC && !P.forceEl) {            // 首选：WebAudio 缓冲播放，以音频硬件时钟为准
     const go = () => {
       stopSrc(); const src = AC.createBufferSource(); src.buffer = m.buffer; src.playbackRate.value = S.rate; src.connect(AC.destination);
       const when = AC.currentTime + 0.05;
@@ -1249,12 +1307,12 @@ function startAudioAt(t) {
       P.wa = { src, when, at }; P.mode = 'wa'; P.audioReady = true; P.hitUpTo = t + latency();
     };
     if (AC.state === 'running') go();
-    else { P.mode = 'wa-wait'; AC.resume().then(() => { if (S.playing && P.mode === 'wa-wait') startAudioAt(S.t); }).catch(() => { P.dead = true; }); }
+    else { P.mode = 'wa-wait'; unlockAudio().then(ok => { if (!S.playing || P.mode !== 'wa-wait') return; if (ok) startAudioAt(S.t); else { P.forceEl = true; startAudioAt(S.t); } }); }
     return;
   }
   if (at >= 0) {                                    // 备用：<audio> 元素（变速时保持音高）
     P.mode = 'el'; m.el.playbackRate = S.rate;
-    try { m.el.currentTime = at; const pr = m.el.play(); if (pr && pr.catch) pr.catch(() => { P.dead = true; }); } catch (e) { P.dead = true; }
+    try { m.el.currentTime = at; const pr = m.el.play(); if (pr && pr.catch) pr.catch(() => { unlockAudio().then(() => { if (!S.playing || P.mode !== 'el') return; const p2 = m.el.play(); if (p2 && p2.catch) p2.catch(() => { S.playing = false; P.mode = ''; P.forceEl = false; updPlayBtn(); try { toast('播放被系统拦截，再点一次播放'); } catch (e) { } }); }); }); } catch (e) { P.dead = true; }
   } else P.mode = 'el-pre';
 }
 // 返回：undefined=用自带时钟 / 'wait'=等音频就绪 / 数字=音频对应的谱面时间
@@ -1270,11 +1328,15 @@ function audioClock(now) {
   return undefined;
 }
 function play() {
-  if (S.playing) return; ensureAC();
+  if (S.playing) { if (!audioHealthy()) recoverAudio('play-click'); return; }
+  ensureAC();
   if (S.t >= songEnd() - 0.05) S.t = 0;
-  S.playing = true; P.last = performance.now(); startAudioAt(S.t); updPlayBtn(); if (S.test.on) testReset(S.t);
+  P.dead = false; P.forceEl = false;
+  S.playing = true; P.last = performance.now(); updPlayBtn(); if (S.test.on) testReset(S.t);
+  unlockAudio().then(() => { if (S.playing) { P.last = performance.now(); startAudioAt(S.t); } });
 }
-function pause() { if (S.test && S.test.run) testFinish(); S.playing = false; stopSrc(); if (S.music) S.music.el.pause(); P.mode = ''; updPlayBtn(); }
+function togglePlay() { if (S.playing && audioHealthy()) pause(); else if (S.playing) recoverAudio('toggle'); else play(); }
+function pause() { if (S.test && S.test.run) testFinish(); S.playing = false; stopSrc(); if (S.music) S.music.el.pause(); P.mode = ''; P.forceEl = false; updPlayBtn(); }
 function seek(t) {
   S.t = Math.max(t, -10);
   if (S.playing) { P.last = performance.now(); startAudioAt(S.t); if (S.test.on) testReset(S.t); }
@@ -2584,7 +2646,7 @@ window.addEventListener('keydown', e => {
   }
   if (typing) return;
   const k = e.key;
-  if (k === ' ') { e.preventDefault(); S.playing ? pause() : play(); }
+  if (k === ' ') { e.preventDefault(); togglePlay(); }
   else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteSelection(); }
   else if (k === 'Home') { seek(0); ensureVisible(true); }
   else if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); const d = (k === 'ArrowLeft' ? -1 : 1) / S.snap * (e.shiftKey ? S.snap : 1); seek(secOfBeat(Math.max(0, gridB(curBeat()) + d))); ensureVisible(); }
@@ -2937,7 +2999,7 @@ async function setMusic(file) {
   const blob = new Blob([buf], { type: MIME[ext] || 'audio/mpeg' }), url = URL.createObjectURL(blob), el = new Audio();
   el.preload = 'auto'; el.src = url;
   const m = S.music = { el, url, blob, ext, name: file.name || ('music.' + ext), peaks: null, dur: 0 };
-  el.addEventListener('playing', () => { P.audioReady = true; }); el.addEventListener('waiting', () => { P.audioReady = false; });
+  el.addEventListener('playing', () => { P.audioReady = true; P.dead = false; }); el.addEventListener('pause', () => { if (S.playing && P.mode === 'el' && !el.ended && document.hidden) onPageHidden(); }); el.addEventListener('ended', () => { if (S.playing && P.mode === 'el') { /* 曲末由 frame 统一 pause */ } }); el.addEventListener('waiting', () => { P.audioReady = false; });
   el.addEventListener('loadedmetadata', () => { m.dur = el.duration; updSeek(); renderInsp(); });
   clearDrums();
   computePeaks(buf.slice(0)).then(p => { if (S.music !== m) return; m.peaks = p; m.buffer = p.buf; if (CFG.autoDrum) analyzeDrums(); }).catch(() => { toast('无法解析波形（仍可播放）'); });
@@ -3403,6 +3465,7 @@ function frameBody(now) {
   if (S.playing) {
     const dt = Math.min(0.1, Math.max(0, (now - P.last) / 1000)); P.last = now;
     const m = S.music; let adv = dt * S.rate;
+    if (m && !document.hidden && ((P.mode === 'el' && P.audioReady && m.el.paused && !m.el.ended) || ((P.mode === 'wa') && AC && AC.state !== 'running'))) recoverAudio('frame');
     if (P.mode === 'el' && m && m.buffer && AC && AC.state === 'running' && !P.dead) { startAudioAt(S.t); }   // 波形解码完成后无缝切到更稳的 WebAudio 时钟
     const c = audioClock(now);
     if (c === 'wait') adv = 0;
@@ -3464,7 +3527,7 @@ function init() {
   $('#bImport').onclick = () => pickFile('', f => handleFiles([f]));
   $('#bExport').onclick = openExport;
   $('#bNew').onclick = async () => { if (await ask('新建一份空白谱面？当前内容会被替换（可先导出）。', '新建')) { resetChartResources(); S.chart = newChart(); syncLineSel(); fitStage(); renderInsp(); updUndoBtns(); updSeek(); scheduleSave(); toast('已新建空白谱面（旧音乐/曲绘已清空）'); } };
-  $('#tPlay').onclick = () => S.playing ? pause() : play();
+  $('#tPlay').onclick = () => togglePlay();
   $('#tBack').onclick = () => { seek(0); ensureVisible(true); };
   $('#tSeek').oninput = e => { seek(+e.target.value / 1000); if (S.follow) ensureVisible(true); };
   $('#tRate').onchange = e => { S.rate = +e.target.value; if (S.playing) { P.last = performance.now(); startAudioAt(S.t); } };
@@ -3718,7 +3781,7 @@ button:active:not(:disabled){transform:translateY(1px)}
   const click = id => () => document.getElementById(id) && document.getElementById(id).click();
   const cmds = [
     ['管理者模式…', 'Ctrl+Shift+A', () => window.openAdmin && window.openAdmin()],
-    ['播放 / 暂停', '空格', () => (S.playing ? pause() : play())], ['回到开头', 'Home', () => { seek(0); ensureVisible(true); }],
+    ['播放 / 暂停', '空格', () => (togglePlay())], ['回到开头', 'Home', () => { seek(0); ensureVisible(true); }],
     ['撤销', 'Ctrl+Z', undo], ['重做', 'Ctrl+Shift+Z', redo], ['新建谱面', '', click('bNew')], ['导入…', '', click('bImport')], ['导出…', '', click('bExport')],
     ['工具：选择', 'V', () => setTool('select')], ['工具：平移', 'H', () => setTool('pan')], ['工具：Tap', '1', () => setTool('tap')], ['工具：Hold', '2', () => setTool('hold')], ['工具：Flick', '3', () => setTool('flick')], ['工具：Drag', '4', () => setTool('drag')],
     ['切换 音符 / 事件', 'Tab', () => setTab(S.tab === 'notes' ? 'events' : 'notes')], ['放置方向：上侧 / 下侧', 'S', () => setSide(!S.above)],
@@ -4630,13 +4693,13 @@ window.__phiraEditorBridge = {
   'use strict';
   const X_MAX = 450;
   const DIFF = {
-    EZ: { lv: [1, 6, 4], grid: 1, perSec: 1.05, minGap: 1, dbl: 0.22, types: { 1: 69, 2: 10, 3: 3, 4: 18 } },
-    HD: { lv: [5, 10, 8], grid: 0.5, perSec: 1.65, minGap: 0.5, dbl: 0.20, types: { 1: 68, 2: 9, 3: 3, 4: 20 } },
-    IN: { lv: [9, 16, 14], grid: 0.5, perSec: 2.45, minGap: 0.5, dbl: 0.34, types: { 1: 66, 2: 8, 3: 3, 4: 23 } },
-    AT: { lv: [14, 18, 16], grid: 0.25, perSec: 3.35, minGap: 0.25, dbl: 0.27, types: { 1: 65, 2: 8, 3: 3, 4: 24 } }
+    EZ: { lv: [1, 6, 4], grid: 1, perSec: 1.05, minGap: 1, dbl: 0.07, types: { 1: 69, 2: 10, 3: 3, 4: 18 } },
+    HD: { lv: [5, 10, 8], grid: 0.5, perSec: 1.65, minGap: 0.5, dbl: 0.08, types: { 1: 68, 2: 9, 3: 3, 4: 20 } },
+    IN: { lv: [9, 16, 14], grid: 0.5, perSec: 2.45, minGap: 0.5, dbl: 0.08, types: { 1: 66, 2: 8, 3: 3, 4: 23 } },
+    AT: { lv: [14, 18, 16], grid: 0.25, perSec: 3.35, minGap: 0.25, dbl: 0.08, types: { 1: 65, 2: 8, 3: 3, 4: 24 } }
   };
   const THEMES = {
-    double: { name: '双指', desc: '单押为主，双押只落重音，全程最多双押，不出现三押' },
+    double: { name: '双指', desc: '单押为主，双押只落最重音且不超过约8%，无大位移，全程最多双押' },
     multi: { name: '多指', desc: '单押为主，多押只落重音、高潮三/四押，全部音符只在主线（难度定数独立选）' },
     mix: { name: '结合', desc: '主歌双指，高潮段多指（难度定数独立选）' }
   };
@@ -4775,6 +4838,7 @@ window.__phiraEditorBridge = {
     }
     const sSorted = [...onsetAt.values()].map(o => o.s).sort((a, b) => a - b);
     const heavyThr = sSorted.length ? Math.max(0.9, sSorted[Math.min(sSorted.length - 1, Math.floor(sSorted.length * 0.55))]) : 1.2;
+    const heavyThrCalm = sSorted.length ? Math.max(heavyThr * 1.25, sSorted[Math.min(sSorted.length - 1, Math.floor(sSorted.length * 0.85))]) : 1.5; // 双指只最重音才双押
     const bars = Math.ceil(totalBeats / 4);
     const barEnergy = [], barWeight = [], barCap = [];
     const slotsPerBar = Math.round(4 / D.grid);
@@ -4801,6 +4865,8 @@ window.__phiraEditorBridge = {
     // 低潮/人声段：能量最低 35% 小节——密度再降、不用高频连打、长条优先（见 buildNotes）
     const lowThr = sortedE[Math.min(bars - 1, Math.floor(bars * 0.65))] || 0;
     const isLow = i => barEnergy[i] <= lowThr && !isClimax(i);
+    // 双指/结合非高潮：每小节最多17键(组间距>=0.25拍)，否则密集交替必然大位移，余量分配到其他小节
+    for (let i = 0; i < bars; i++) if (theme === 'double' || (theme === 'mix' && !isClimax(i))) barCap[i] = Math.min(barCap[i], 17);
     for (let i = 0; i < bars; i++) if (isLow(i)) { barWeight[i] *= 0.55; barCap[i] = Math.min(barCap[i], Math.max(4, Math.ceil(target / bars * 0.95))); }
     const alloc = allocate(target, barWeight, barCap);
     // 目标超过软上限总和时放宽到硬上限，保证键数达标
@@ -4827,7 +4893,8 @@ window.__phiraEditorBridge = {
       const multiExtra = lv <= 16 ? (climax ? 0.22 : 0.15) : lv < 18 ? (climax ? 0.38 : 0.20)
         : atLike ? (climax ? 0.46 : 0.24) : opt.diff === 'IN' ? (climax ? 0.30 : 0.17)
         : opt.diff === 'HD' ? (climax ? 0.24 : 0.15) : (climax ? 0.17 : 0.10);
-      const extraRatio = (theme === 'double' ? D.dbl : theme === 'multi' ? multiExtra : (climax ? multiExtra : D.dbl)) * (low ? 0.18 : 1); // 低潮几乎无双押
+      const calmBar = theme === 'double' || (theme === 'mix' && !climax); // 双指/结合非高潮：双押少、无大位移
+      const extraRatio = calmBar ? (low ? 0 : D.dbl) : multiExtra * (low ? 0.18 : 1); // 双指双押组<=约8%，低潮0双押
       const slots = [];
       for (let k = 0; k < slotsPerBar; k++) {
         const beat = bar * 4 + k * D.grid;
@@ -4841,7 +4908,7 @@ window.__phiraEditorBridge = {
       }
       // 目标键数高到主槽位不够时，加密单押槽位（半格/四分格），而不是把余量全塞成双押
       for (const sub of [D.grid / 2, D.grid / 4]) {
-        if (sub < 0.125 || A <= slots.length * (1 + extraRatio)) break;
+        if (sub < (calmBar ? 0.25 : 0.125) || A <= slots.length * (1 + extraRatio)) break;
         const have = new Set(slots.map(c => Math.round(c.beat * 8)));
         for (let beat = bar * 4; beat < Math.min(totalBeats, bar * 4 + 4); beat += sub) {
           const bb = Math.round(beat * 8) / 8;
@@ -4861,7 +4928,8 @@ window.__phiraEditorBridge = {
       // 按分数贪心选主音符，间距不足时逐步放宽
       const byScore = slots.slice().sort((a, b) => b.score - a.score);
       const chosen = [];
-      for (const gap of [low ? Math.max(D.minGap, 0.5) : D.minGap, D.grid * 2, D.grid, 0]) { // 低潮无16分高频连打，间距>=半拍优先
+      for (const gap of calmBar ? [low ? 0.5 : Math.max(D.minGap, 0.25), 0.25]
+        : [low ? Math.max(D.minGap, 0.5) : D.minGap, D.grid * 2, D.grid, 0]) { // 低潮无16分高频连打；双指组间距>=0.25拍防大位移
         for (const c of byScore) {
           if (chosen.length >= primary) break;
           if (chosen.includes(c)) continue;
@@ -4873,11 +4941,13 @@ window.__phiraEditorBridge = {
       chosen.sort((a, b) => a.beat - b.beat);
       // 重音宿主：只有 onset 强度 top 档（低潮还要整拍且更强）才承接双押/多押
       const heavyScore = c => c.s * (Number.isInteger(c.beat) ? 1.15 : c.beat % 0.5 === 0 ? 1 : 0.85);
-      const isHeavy = c => low
+      const isHeavy = c => calmBar
+        ? (!low && c.s >= heavyThrCalm && (Number.isInteger(c.beat) || c.beat % 0.5 === 0))
+        : low
         ? (Number.isInteger(c.beat) && c.s >= heavyThr * 1.35)
         : c.s >= heavyThr * (climax ? 0.92 : 1);
       // 重音宿主不够承接 extras 时，宁可多选单押槽位（普通拍单押），也不给弱拍堆双押
-      while (A - chosen.length > chosen.filter(isHeavy).length * (maxChord - 1) && chosen.length < Math.min(A, slots.length)) {
+      while (A - chosen.length > (calmBar ? Math.min(chosen.filter(isHeavy).length, Math.floor(chosen.length * 0.08)) : chosen.filter(isHeavy).length * (maxChord - 1)) && chosen.length < Math.min(A, slots.length)) {
         const nxt = byScore.find(c => !chosen.includes(c));
         if (!nxt) break;
         chosen.push(nxt); chosen.sort((a, b) => a.beat - b.beat);
@@ -4886,8 +4956,9 @@ window.__phiraEditorBridge = {
       let extras = A - chosen.length;
       // 双押/多押只落在较重的音：宿主按重音强度排序，弱拍/旋律音保持单押
       const heavyHosts = chosen.filter(isHeavy).sort((a, b) => heavyScore(b) - heavyScore(a));
-      const hosts = heavyHosts.length ? heavyHosts
+      const hosts = calmBar ? heavyHosts : heavyHosts.length ? heavyHosts
         : chosen.slice().sort((a, b) => heavyScore(b) - heavyScore(a)).slice(0, Math.max(0, extras));
+      if (calmBar) extras = Math.min(extras, Math.floor(chosen.length * 0.08), hosts.length); // 硬上限：双押组<=约8%，低潮hosts为空即0
       if ((theme === 'multi' || (theme === 'mix' && climax)) && extras > 0 && hosts.length) {
         // AT18 押数分布：双押常态、三押频繁、四押高潮、五押极少（增量按层分配）
         const frac = { 2: 0.84, 3: 0.105, 4: 0.04, 5: 0.015 };
@@ -4906,7 +4977,7 @@ window.__phiraEditorBridge = {
         extras = A - [...size.values()].reduce((a, b) => a + b, 0);
       }
       let hi = 0, guard = 0;
-      const spillHosts = hosts.concat(chosen.filter(c => !hosts.includes(c))
+      const spillHosts = calmBar ? hosts : hosts.concat(chosen.filter(c => !hosts.includes(c))
         .sort((a, b) => heavyScore(b) - heavyScore(a)));
       while (extras > 0 && spillHosts.length && guard++ < 10000) {
         const host = spillHosts[hi % spillHosts.length];
@@ -4974,6 +5045,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
   function buildNotes(groups0, opt, D, rand, totalBeats) {
     const theme = opt.theme, lvB = +opt.level || (opt.diff === 'AT' ? 16 : 14), maxChord = theme === 'double' || lvB <= 16 ? 2 : lvB < 18 ? 4 : 5;
     const multiLike = theme === 'multi' || theme === 'mix';
+    const calmG = g => theme === 'double' || (theme === 'mix' && !g.climax); // 双指/结合非高潮：无大位移、键位集中中区
     let groups = groups0.map(g => Object.assign({}, g)).sort((a, b) => a.beat - b.beat);
     // 四押与邻键<0.5拍时 X 无解（四押只能 -450/-150/150/450），把一键挪走或拆到半拍后
     for (let guard = 0; guard < 400; guard++) {
@@ -5167,17 +5239,17 @@ return buildNotes(groups, opt, D, rand, totalBeats);
           const shape = ['arc', 'wave', 'sweep'][Math.floor(rand() * 3)];
           const dir = rand() < 0.5 ? -1 : 1, xs = [];
           if (shape === 'arc') {
-            const c = (rand() * 2 - 1) * 220, A = 200 + rand() * 230;
+            const c = (rand() * 2 - 1) * (theme === 'double' ? 80 : 220), A = theme === 'double' ? 140 + rand() * 80 : 200 + rand() * 230;
             for (let i = 0; i < L; i++) xs.push(c + dir * A * Math.sin(Math.PI * i / (L - 1)));
           } else if (shape === 'wave') {
-            const c = (rand() * 2 - 1) * 140, A = 170 + rand() * 190, f = 0.5 + rand(), ph = rand() * Math.PI;
+            const c = (rand() * 2 - 1) * (theme === 'double' ? 60 : 140), A = theme === 'double' ? 130 + rand() * 70 : 170 + rand() * 190, f = 0.5 + rand(), ph = rand() * Math.PI;
             for (let i = 0; i < L; i++) xs.push(c + A * Math.sin(2 * Math.PI * f * i / (L - 1) + ph));
           } else {
-            const step = 70 + rand() * 60, span = step * (L - 1), bow = (rand() * 2 - 1) * 90;
-            if (span > 860) continue;
+            const step = theme === 'double' ? 60 + rand() * 35 : 70 + rand() * 60, span = step * (L - 1), bow = (rand() * 2 - 1) * (theme === 'double' ? 40 : 90);
+            if (span > (theme === 'double' ? 540 : 860)) continue;
             for (let i = 0; i < L; i++) xs.push(dir * (-span / 2 + step * i) + bow * Math.sin(Math.PI * i / (L - 1)));
           }
-          if (xs.some(x => Math.abs(x) > 440)) continue;
+          if (xs.some(x => Math.abs(x) > (theme === 'double' ? 285 : 440))) continue;
           let ok = true, sc = rand() * 2;
           for (let i = 1; i < L; i++) {
             const st = Math.abs(xs[i] - xs[i - 1]);
@@ -5192,7 +5264,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
           if (sc > bs) { bs = sc; best = xs; }
         }
         if (!best) { // 兜底斜扫
-          const step = clampN(760 / (L - 1), 42, 150), dir = rand() < 0.5 ? -1 : 1;
+          const step = clampN((theme === 'double' ? 520 : 760) / (L - 1), 42, theme === 'double' ? 95 : 150), dir = rand() < 0.5 ? -1 : 1;
           best = gs.map((_, i) => dir * (-step * (L - 1) / 2 + step * i));
         }
         gs.forEach((g, i) => { g.dragX = Math.round(best[i]); });
@@ -5246,7 +5318,9 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     }
 
     /* ----- X 排布：硬约束 + 一步前瞻 ----- */
-    const lanes = []; for (let x = -450; x <= 450; x += 75) lanes.push(x);
+    const lanesAll = []; for (let x = -450; x <= 450; x += 75) lanesAll.push(x);
+    const lanesCalm = lanesAll.filter(x => Math.abs(x) <= 300); // 双指键位集中中区
+    const lanesFor = g => calmG(g) ? lanesCalm : lanesAll;
     const combos = (arr, n) => {
       const out = [];
       const rec = (st, cur) => {
@@ -5261,20 +5335,20 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       for (let sep = minSep; sep >= 150; sep -= 25) {
         let out;
         if (g.dragX == null) {
-          out = combos(lanes, g.size).filter(pat => pat.every((x, i) => !i || x - pat[i - 1] >= sep));
+          out = combos(lanesFor(g), g.size).filter(pat => pat.every((x, i) => !i || x - pat[i - 1] >= sep));
         } else {
-          const others = lanes.filter(x => Math.abs(x - g.dragX) >= sep);
+          const others = lanesFor(g).filter(x => Math.abs(x - g.dragX) >= sep);
           out = combos(others, g.size - 1)
             .filter(pat => pat.every((x, i) => !i || x - pat[i - 1] >= sep))
             .map(pat => pat.concat(g.dragX).sort((a, b) => a - b));
         }
         if (out.length) return out;
       }
-      return [lanes.filter((_, i) => i % Math.max(1, Math.floor(lanes.length / g.size)) === 0).slice(0, g.size)];
+      const lf = lanesFor(g); return [lf.filter((_, i) => i % Math.max(1, Math.floor(lf.length / g.size)) === 0).slice(0, g.size)];
     };
     const patternCache = new Map();
     const patterns = g => {
-      const key = g.size + '|' + (g.dragX == null ? 'n' : g.dragX);
+      const key = g.size + '|' + (calmG(g) ? 'c' : 'f') + '|' + (g.dragX == null ? 'n' : g.dragX);
       if (!patternCache.has(key)) patternCache.set(key, patternsFor(g));
       return patternCache.get(key);
     };
@@ -5376,7 +5450,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
         endBeat: n.type === 2 ? Math.min(totalBeats, g.beat + (g.holdLen || 0.5)) : g.beat, // 尾判按截短后的长度，不许再延长进双押里
         x: clampN(Math.round(n.x), -X_MAX, X_MAX),
         line: pickLine(n),
-        climax: g.climax, chain: g.chain
+        climax: g.climax, low: !!g.low, chain: g.chain
       }));
       notes.push(...gNotes);
       placedGroups.push({ g, beat: g.beat, notes: gNotes });
@@ -5384,27 +5458,53 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     };
     let prevCentroid = 0, lastSteps = [], prevBeat = -9, prevSingleX = null;
     for (const g of groups) {
+      // 黄串入口无大位移：串首离上一组太远时整串平移（步进不变、中区内）靠过去
+      if (calmG(g) && g.chain >= 0 && g.chainIdx === 0 && g.dragX != null && placedGroups.length) {
+        const pg = placedGroups[placedGroups.length - 1];
+        const target = pg.notes.reduce((a, m) => Math.abs(m.x - g.dragX) < Math.abs(a.x - g.dragX) ? m : a, pg.notes[0]).x;
+        if (Math.abs(g.dragX - target) > 300) {
+          const chainGs = groups.filter(o => o.chain === g.chain && o.dragX != null);
+          const want = target + Math.sign(g.dragX - target) * 225; // 落在距上一键225处（不重叠也不大跳）
+          let d = Math.round(want - g.dragX);
+          const lo = Math.max(...chainGs.map(o => -285 - o.dragX)), hi = Math.min(...chainGs.map(o => 285 - o.dragX));
+          d = clampN(d, lo, hi);
+          if (d) chainGs.forEach(o => { o.dragX += d; });
+        }
+      }
       let best = null, bs = -1e9;
-      for (const relax of [false, true]) {
+      for (const relax of [false, 'nofeas', true]) {
         for (const pat of patterns(g)) {
           for (const cand of mappings(g, pat)) {
             if (!hardOk(g, cand, relax)) continue;
-            if (!relax && !feasibleAhead(g, cand)) continue;
+            if (relax !== true && calmG(g) && placedGroups.length) { // 无大位移：相邻组最近键跳跃<=350，同手(同侧)跳跃<=250
+              const pg = placedGroups[placedGroups.length - 1];
+              const minDx = Math.min(...cand.flatMap(n => pg.notes.map(m => Math.abs(n.x - m.x))));
+              if (minDx > 350) continue;
+              let handBad = false;
+              for (const n of cand) for (const m of pg.notes)
+                if (n.x && m.x && Math.sign(n.x) === Math.sign(m.x) && Math.abs(n.x - m.x) > 250 &&
+                    cand.length === 1 && pg.notes.length === 1) handBad = true;
+              if (handBad) continue;
+            }
+            if (relax === false && !feasibleAhead(g, cand)) continue;
             let sc = rand() * 2;
             const cx = cand.reduce((a, n) => a + n.x, 0) / cand.length;
             const step = Math.abs(cx - prevCentroid);
-            if (step >= 120 && step <= 480) sc += 1;
+            if (calmG(g)) { if (step <= 250) sc += 1.2; else if (step > 350) sc -= 8; }
+            else if (step >= 120 && step <= 480) sc += 1;
             if (g.size === 1 && lastSteps.length >= 2) {
               const d1 = lastSteps[lastSteps.length - 1], d2 = lastSteps[lastSteps.length - 2];
               if (d1 === d2 && cand[0].x - prevCentroid === d1) sc -= 5; // 防楼梯
             }
             const hold = cand.find(n => n.type === 2);
-            if (hold && Math.abs(hold.x) >= 300) sc += 0.6; // 长条靠边，中间留给粉键
+            if (hold && !calmG(g) && Math.abs(hold.x) >= 300) sc += 0.6; // 长条靠边（双指不靠边，集中中区）
             // 手感（B站谱面要点）：左右手分区不交叉、交互交替、纵连克制、避免瞬间大位移/反人类指法
             const dtPrev = g.beat - prevBeat;
             if (g.size === 1 && prevSingleX != null && dtPrev < 1) {
               const dx1 = cand[0].x - prevSingleX;
-              if (dtPrev < 0.5 && Math.abs(dx1) > 600) sc -= 6;          // 瞬间横穿全屏
+              if (calmG(g) && Math.abs(dx1) > 350) sc -= 20;             // 双指无大位移
+              else if (calmG(g) && Math.abs(dx1) > 250) sc -= 8;
+              else if (dtPrev < 0.5 && Math.abs(dx1) > 600) sc -= 6;     // 瞬间横穿全屏
               else if (dtPrev < 0.5 && Math.abs(dx1) > 450) sc -= 2.5;
               if (Math.sign(cand[0].x) !== 0 && Math.sign(cand[0].x) === Math.sign(prevSingleX) && dtPrev <= 0.5) sc -= 1.6; // 同手连打
               if (Math.sign(cand[0].x) !== 0 && Math.sign(cand[0].x) === -Math.sign(prevSingleX) && dtPrev <= 0.5) sc += 1.4; // 左右交互
@@ -5477,7 +5577,8 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       for (const n of [b, a]) {
         if (n.type === 4) continue;
         const lanes = [];
-        for (let x = -450; x <= 450; x += 25) lanes.push(x);
+        const limX = opt && calmNote(opt, n) ? 300 : 450;
+        for (let x = -limX; x <= limX; x += 25) lanes.push(x);
         lanes.sort((x, y) => Math.abs(x - n.x) - Math.abs(y - n.x));
         const ox = n.x;
         for (const x of lanes) {
@@ -5493,7 +5594,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
           if (n.type !== 4 || n.chain < 0) continue;
           const chainNotes = notes.filter(m => m.type === 4 && m.chain === n.chain);
           for (const d of [25, -25, 50, -50, 75, -75, 100, -100, 150, -150, 200, -200]) {
-            if (chainNotes.some(m => Math.abs(m.x + d) > 450)) continue;
+            if (chainNotes.some(m => Math.abs(m.x + d) > (opt && calmNote(opt, m) ? 300 : 450))) continue;
             chainNotes.forEach(m => { m.x += d; });
             if (chainNotes.every(m => noteOk(m))) { fixed = true; break; }
             chainNotes.forEach(m => { m.x -= d; });
@@ -5512,6 +5613,8 @@ return buildNotes(groups, opt, D, rand, totalBeats);
           const ob = n.beat, oe = n.endBeat, ox = n.x, len = oe - ob;
           const candBeats = [];
           for (let d = 0.125; d <= 4; d += 0.125) candBeats.push(Math.round((ob + d) * 8) / 8, Math.round((ob - d) * 8) / 8);
+          if (opt && calmNote(opt, n)) for (let i = candBeats.length - 1; i >= 0; i--)
+            if (Math.abs(candBeats[i] * 4 - Math.round(candBeats[i] * 4)) > 1e-6) candBeats.splice(i, 1); // 双指只挪0.25拍网格，不造密集大跳
           // 空拍优先：挪键不把单押堆成双押（双押只该落在重音上）
           candBeats.sort((a, b) => (notes.some(m => m !== n && m.beat === a) - notes.some(m => m !== n && m.beat === b)) ||
             Math.abs(a - ob) - Math.abs(b - ob));
@@ -5522,7 +5625,8 @@ return buildNotes(groups, opt, D, rand, totalBeats);
             if (!notes.some(m => m !== n && m.beat === nb) &&
                 notes.some(m => m.type === 4 && Math.abs(m.beat - nb) <= 1)) continue;
             const lanes = [];
-            for (let x = -450; x <= 450; x += 25) lanes.push(x);
+            const limX2 = opt && calmNote(opt, n) ? 300 : 450;
+            for (let x = -limX2; x <= limX2; x += 25) lanes.push(x);
             lanes.sort((x, y) => Math.abs(x - ox) - Math.abs(y - ox));
             for (const x of lanes) {
               n.beat = nb; n.endBeat = nb + len; n.x = x;
@@ -5598,7 +5702,8 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       if (!notes.some(m => m !== n && m.beat === beat) &&
           notes.some(m => m !== n && m.type === 4 && Math.abs(m.beat - beat) <= 0.5)) return false;
       const lanes = [];
-      for (let x = -450; x <= 450; x += 75) lanes.push(x);
+      const limX = calmNote(opt, n) ? 300 : 450;
+      for (let x = -limX; x <= limX; x += 75) lanes.push(x);
       lanes.sort((a, b) => Math.abs(a - n.x) - Math.abs(b - n.x));
       for (const x of lanes) if (xOk(n, beat, x)) return x;
       return false;
@@ -5606,6 +5711,8 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     const tryMove = (n, maxDist) => {
       const cands = [];
       for (let d = 0.125; d <= maxDist; d += 0.125) cands.push(Math.round((n.beat + d) * 8) / 8, Math.round((n.beat - d) * 8) / 8);
+      if (calmNote(opt, n)) for (let i = cands.length - 1; i >= 0; i--)
+        if (Math.abs(cands[i] * 4 - Math.round(cands[i] * 4)) > 1e-6) cands.splice(i, 1);
       cands.sort((a, b) => (notes.some(m => m !== n && m.beat === a) - notes.some(m => m !== n && m.beat === b)) ||
         Math.abs(a - n.beat) - Math.abs(b - n.beat)); // 空拍优先，不堆双押
       for (const beat of cands) {
@@ -5687,6 +5794,8 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     const tryMoveTap = n => {
       const cands = [];
       for (let d = 0.125; d <= 6; d += 0.125) cands.push(Math.round((n.beat + d) * 8) / 8, Math.round((n.beat - d) * 8) / 8);
+      if (calmNote(opt, n)) for (let i = cands.length - 1; i >= 0; i--)
+        if (Math.abs(cands[i] * 4 - Math.round(cands[i] * 4)) > 1e-6) cands.splice(i, 1);
       // 空拍绝对优先（其次整/半拍、距离近）：长条内蓝键挪走时不许堆到已有键上变成双押
       cands.sort((a, b) => ((byBeat.get(a) || []).some(m => m !== n) - (byBeat.get(b) || []).some(m => m !== n)) ||
         (Math.abs(a - n.beat) + (a % 0.5 ? 0.3 : 0)) - (Math.abs(b - n.beat) + (b % 0.5 ? 0.3 : 0)));
@@ -5697,7 +5806,8 @@ return buildNotes(groups, opt, D, rand, totalBeats);
         if (at.length + 1 > pressCap(opt, at.some(m => m.climax) || n.climax)) continue;
         if (!at.length && nearNotes(beat).some(m => m !== n && m.type === 4 && Math.abs(m.beat - beat) <= 0.5)) continue;
         const lanes = [];
-        for (let x = -450; x <= 450; x += 75) lanes.push(x);
+        const limX = calmNote(opt, n) ? 300 : 450;
+        for (let x = -limX; x <= limX; x += 75) lanes.push(x);
         lanes.sort((a, b) => (Math.abs(a - n.x) + (Math.sign(a) !== Math.sign(n.x) && n.x ? 120 : 0)) -
                              (Math.abs(b - n.x) + (Math.sign(b) !== Math.sign(n.x) && n.x ? 120 : 0)));
         const near = nearNotes(beat).filter(m => m !== n);
@@ -5753,6 +5863,201 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     return notes;
   }
 
+
+  /* 双指无大位移硬修复：相邻组最近键 X 跳跃<=350、同手(同侧单键)跳跃<=250、键位集中中区(|x|<=300)。
+     结合主题只管非高潮组。挪单个键或整串平移，守不重叠/长条距离/同拍间距。 */
+  const calmNote = (opt, n) => opt.theme === 'double' || (opt.theme === 'mix' && !n.climax);
+  function enforceDisplacement(notes, opt) {
+    enforceDisplacement.changed = false;
+    if (!opt || opt.theme === 'multi') return notes;
+    const xOkFor = (n, x, ignore) => {
+      if (calmNote(opt, n) && Math.abs(x) > 300) return false;
+      // 只查邻近拍与持续长条，避免大谱全扫卡死（notes 在每轮迭代开头已按拍排序）
+      let lo = 0, hi = notes.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (notes[mid].beat < n.beat - 2) lo = mid + 1; else hi = mid; }
+      for (let mi = lo; mi < notes.length; mi++) {
+        const m = notes[mi];
+        if (m.beat > n.beat + 2 && !(n.type === 2 && m.beat < n.endBeat)) break;
+        if (m === n || (ignore && ignore.has(m))) continue;
+        const dt = Math.abs(m.beat - n.beat), dx = Math.abs(m.x - x);
+        if (dt === 0 && dx < 300) return false;
+        if (dt > 0 && dt < 0.5 && dx < 135 &&
+            !(n.type === 4 && m.type === 4 && n.chain >= 0 && n.chain === m.chain)) return false;
+        if (m.type === 2 && n.beat > m.beat && n.beat < m.endBeat && dx < 220) return false;
+        if (n.type === 2 && m.beat > n.beat && m.beat < n.endBeat && dx < 220) return false;
+      }
+      return true;
+    };
+    const tried = new Set();
+    for (let iter = 0; iter < notes.length * 2 + 100; iter++) {
+      notes.sort((a, b) => a.beat - b.beat || a.x - b.x);
+      const beats = [...new Set(notes.map(n => n.beat))].sort((a, b) => a - b);
+      let bad = null;
+      for (let i = 1; i < beats.length; i++) {
+        const prev = notes.filter(n => n.beat === beats[i - 1]);
+        const cur = notes.filter(n => n.beat === beats[i]);
+        if (!cur.some(n => calmNote(opt, n))) continue;
+        const minDx = Math.min(...cur.flatMap(n => prev.map(m => Math.abs(n.x - m.x))));
+        const handBad = cur.length === 1 && prev.length === 1 && cur[0].x && prev[0].x &&
+          Math.sign(cur[0].x) === Math.sign(prev[0].x) && Math.abs(cur[0].x - prev[0].x) > 250;
+        if ((minDx > 350 || handBad) && !tried.has(beats[i - 1] + '>' + beats[i])) { bad = { prev, cur, idx: i, key: beats[i - 1] + '>' + beats[i] }; break; }
+      }
+      if (!bad) break;
+      let fixed = false;
+      if (!fixed) {
+        // 窗口重排：前后共6组一起用DP重排X轨迹（密集交替段单挪/双挪都无解时靠它）
+        const beatsAll = [...new Set(notes.map(n => n.beat))].sort((a, b) => a - b);
+        const wi0 = Math.max(0, bad.idx - 4), wi1 = Math.min(beatsAll.length - 1, bad.idx + 3);
+        const win = [];
+        for (let i = wi0; i <= wi1; i++) win.push(notes.filter(n => n.beat === beatsAll[i]));
+        const winNotes = new Set(win.flat());
+        const lanes = [];
+        for (let x = -300; x <= 300; x += 25) lanes.push(x);
+        const pairOk = (a, xa, b, xb) => {
+          const dt = Math.abs(a.beat - b.beat), dx = Math.abs(xa - xb);
+          if (dt === 0) return dx >= 300;
+          if (dt < 0.5 && dx < 135 && !(a.type === 4 && b.type === 4 && a.chain >= 0 && a.chain === b.chain)) return false;
+          if (a.type === 2 && b.beat > a.beat && b.beat < a.endBeat && dx < 220) return false;
+          if (b.type === 2 && a.beat > b.beat && a.beat < b.endBeat && dx < 220) return false;
+          return true;
+        };
+        const statesOf = grp => {
+          const chainNote = grp.find(n => n.type === 4 && n.chain >= 0);
+          if (chainNote) return [-200, -150, -100, -50, 0, 50, 100, 150, 200]
+            .filter(d => grp.every(n => Math.abs(n.x + d) <= 300))
+            .map(d => { const st = grp.map(n => n.x + d); st.chainDelta = d; st.chainId = chainNote.chain; return st; }); // 黄串整串平移
+          if (grp.length === 1) return lanes.map(x => [x]);
+          if (grp.length === 2) {
+            const out = [];
+            for (const x of lanes) for (const y of lanes) if (Math.abs(x - y) >= 300) out.push([x, y]);
+            return out;
+          }
+          return [grp.map(n => n.x)];
+        };
+        let dp = new Map(); // stateKey -> {cost, path}
+        win.forEach((grp, gi) => {
+          const ndp = new Map();
+          for (const st of statesOf(grp)) {
+            if (!grp.every((n, k) => xOkFor(n, st[k], winNotes))) continue;
+            // 窗口边缘与窗外相邻组的跳跃也要守，避免修好窗内弄坏边缘
+            if (gi === 0 && wi0 > 0) {
+              const og = notes.filter(n => n.beat === beatsAll[wi0 - 1]);
+              if (grp.some(n => calmNote(opt, n)) &&
+                  Math.min(...st.flatMap(x => og.map(m => Math.abs(x - m.x)))) > 350) continue;
+            }
+            if (gi === win.length - 1 && wi1 < beatsAll.length - 1) {
+              const og = notes.filter(n => n.beat === beatsAll[wi1 + 1]);
+              if (og.some(n => calmNote(opt, n)) &&
+                  Math.min(...st.flatMap(x => og.map(m => Math.abs(x - m.x)))) > 350) continue;
+            }
+            if (grp.length === 2 && !pairOk(grp[0], st[0], grp[1], st[1])) continue;
+            const moveCost = grp.reduce((a, n, k) => a + Math.abs(st[k] - n.x), 0);
+            if (gi === 0) { ndp.set(st.join(','), { cost: moveCost, path: [st] }); continue; }
+            const prevGrp = win[gi - 1];
+            for (const prev of dp.values()) {
+              const pst = prev.path[prev.path.length - 1];
+              if (st.chainId != null && pst.chainId === st.chainId && st.chainDelta !== pst.chainDelta) continue;
+              let ok = true;
+              for (let a = 0; a < grp.length && ok; a++)
+                for (let b = 0; b < prevGrp.length; b++)
+                  if (!pairOk(grp[a], st[a], prevGrp[b], pst[b])) { ok = false; break; }
+              if (!ok) continue;
+              const minDx = Math.min(...st.flatMap(x => pst.map(y => Math.abs(x - y))));
+              if (grp.some(n => calmNote(opt, n)) && minDx > 350) continue;
+              if (grp.length === 1 && prevGrp.length === 1 && st[0] && pst[0] &&
+                  Math.sign(st[0]) === Math.sign(pst[0]) && Math.abs(st[0] - pst[0]) > 250) continue;
+              const cost = prev.cost + moveCost + minDx * 0.05;
+              const key = st.join(',');
+              if (!ndp.has(key) || ndp.get(key).cost > cost) ndp.set(key, { cost, path: prev.path.concat([st]) });
+            }
+          }
+          dp = ndp;
+        });
+        if (dp.size) {
+          const best = [...dp.values()].sort((a, b) => a.cost - b.cost)[0];
+          const chainDeltas = new Map();
+          best.path.forEach(st => { if (st.chainId != null && st.chainDelta) chainDeltas.set(st.chainId, st.chainDelta); });
+          for (const [cid, d] of chainDeltas)
+            notes.filter(m => m.type === 4 && m.chain === cid).forEach(m => { m.x += d; enforceDisplacement.changed = true; });
+          win.forEach((grp, gi) => grp.forEach((n, k) => { if (n.x !== best.path[gi][k]) enforceDisplacement.changed = true; n.x = best.path[gi][k]; }));
+          fixed = true;
+        }
+      }
+      // 先挪当前组（单键优先，黄键整串平移），再挪前组
+      for (const [grp, other] of [[bad.cur, bad.prev], [bad.prev, bad.cur]]) {
+        if (fixed) break;
+        for (const n of grp) {
+          if (fixed) break;
+          const target = other.reduce((a, m) => Math.abs(m.x - n.x) < Math.abs(a.x - n.x) ? m : a, other[0]).x;
+          if (n.type === 4 && n.chain >= 0) {
+            const chainNotes = notes.filter(m => m.type === 4 && m.chain === n.chain);
+            const ignore = new Set(chainNotes);
+            const deltas = [];
+            for (let d = -450; d <= 450; d += 25) if (d) deltas.push(d);
+            deltas.sort((a, b) => Math.abs((n.x + a) - target) - Math.abs((n.x + b) - target));
+            for (const d of deltas) {
+              if (Math.abs((n.x + d) - target) > 350) continue;
+              if (chainNotes.some(m => Math.abs(m.x + d) > (calmNote(opt, m) ? 300 : 450))) continue;
+              if (chainNotes.every(m => xOkFor(m, m.x + d, ignore))) {
+                chainNotes.forEach(m => { m.x += d; }); fixed = true; break;
+              }
+            }
+          } else {
+            const lanes = [];
+            for (let x = -300; x <= 300; x += 25) lanes.push(x);
+            lanes.sort((a, b) => Math.abs(a - target) - Math.abs(b - target) || Math.abs(a - n.x) - Math.abs(b - n.x));
+            for (const x of lanes) {
+              if (Math.abs(x - target) > 350) continue;
+              if (grp.length === 1 && other.length === 1 && x && other[0].x &&
+                  Math.sign(x) === Math.sign(other[0].x) && Math.abs(x - other[0].x) > 250) continue;
+              if (xOkFor(n, x)) { n.x = x; fixed = true; break; }
+            }
+          }
+        }
+      }
+      if (!fixed && bad.prev.length === 1 && bad.cur.length === 1) {
+        // 联合挪动前后两键：密集段单挪一键会被邻键间距卡死，两键一起挪才有解
+        const a = bad.prev[0], b = bad.cur[0], oa = a.x, ob = b.x;
+        const lanes = [];
+        for (let x = -300; x <= 300; x += 25) lanes.push(x);
+        const combos2 = [];
+        for (const xb of lanes) for (const xa of lanes) {
+          if (Math.abs(xb - xa) > 350) continue;
+          if (xb && xa && Math.sign(xb) === Math.sign(xa) && Math.abs(xb - xa) > 250) continue;
+          combos2.push([Math.abs(xb - ob) + Math.abs(xa - oa), xa, xb]);
+        }
+        combos2.sort((p, q) => p[0] - q[0]);
+        for (const [, xa, xb] of combos2) {
+          a.x = xa; b.x = xb;
+          const chainShift = n => n.type === 4 && n.chain >= 0;
+          if (chainShift(a) || chainShift(b)) { a.x = oa; b.x = ob; break; } // 黄串键不单独挪，走整串平移
+          if (xOkFor(a, xa) && xOkFor(b, xb)) { fixed = true; break; }
+          a.x = oa; b.x = ob;
+        }
+      }
+
+      if (fixed) enforceDisplacement.changed = true;
+      if (!fixed) tried.add(bad.key);
+    }
+    // 中区收束：双指键不许落在中区外（修复挪键/兜底排布留下的）
+    for (const n of notes) {
+      if (!calmNote(opt, n) || Math.abs(n.x) <= 300) continue;
+      if (n.type === 4 && n.chain >= 0) {
+        const chainNotes = notes.filter(m => m.type === 4 && m.chain === n.chain);
+        const mx = Math.max(...chainNotes.map(m => Math.abs(m.x)));
+        if (mx > 300) { const f = 300 / mx; chainNotes.forEach(m => { m.x = Math.round(m.x * f); }); }
+      } else {
+        const lanes = [];
+        for (let x = -300; x <= 300; x += 25) lanes.push(x);
+        lanes.sort((a, b) => Math.abs(a - n.x) - Math.abs(b - n.x));
+        for (const x of lanes) if (xOkFor(n, x)) { n.x = x; enforceDisplacement.changed = true; break; }
+        if (Math.abs(n.x) > 300) { n.x = Math.sign(n.x) * 300; enforceDisplacement.changed = true; }
+      }
+    }
+    notes.sort((a, b) => a.beat - b.beat || a.x - b.x);
+    return notes;
+  }
+
   function cleanNotes(raw, opt) {
     const byBeat = new Map(), out = [];
     const arr = (raw || []).filter(n => n && isFinite(n.beat) && n.beat >= 0)
@@ -5765,6 +6070,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       const sep = same.length >= 4 ? 200 : 300;
       if (same.some(m => Math.abs(m.x - n.x) < sep)) {
         const cand = [-450, -375, -300, -225, -150, -75, 0, 75, 150, 225, 300, 375, 450]
+          .filter(x => !calmNote(opt, n) || Math.abs(x) <= 300)
           .find(x => same.every(m => Math.abs(m.x - x) >= sep));
         if (cand == null) continue;
         n.x = cand;
@@ -5778,7 +6084,8 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       notes = enforcePressCap(notes, opt, limit);
         notes = enforceHoldNoTap(notes, opt, limit);
         notes = clampFlickRatio(notes);
-      if (!pressViolations(notes, opt).length && !holdTapViolations(notes).length) break;
+        notes = enforceDisplacement(notes, opt);
+      if (!pressViolations(notes, opt).length && !holdTapViolations(notes).length && !enforceDisplacement.changed) break;
     }
     return notes;
   }
@@ -5790,7 +6097,10 @@ return buildNotes(groups, opt, D, rand, totalBeats);
      透明度只在开头淡入/结尾淡出，流速只在段落间小幅调整。有音符的只有主线一条。 */
   function lineEvents(opt, totalBeats, notes, baseY, seedSalt, homeIn) {
     // 归位规矩：每次运动都是「离开归位→停留→回归位」，离位总时长 <=8 秒，曲末全部归位。
-    const home = homeIn || { x: 0, y: baseY, r: 0, alpha: 255 };
+    const home = Object.assign({}, homeIn || { x: 0, y: baseY, r: 0, alpha: 255 });
+    // 主线只允许在屏幕下25%运动：moveY 屏幕范围 -450~450，下四分之一为 [-450,-225]，
+    // 归位点钳进此区（默认 -285），对称偏移幅度不超过到区边界的距离；表演/背景线不受此限。
+    if (!home.perf) home.y = clampN(home.y == null ? -285 : home.y, -390, -285);
     const rand = rng(((opt.seed || 1) ^ (seedSalt || 0)) >>> 0);
     const layer = { moveX: [], moveY: [], rotate: [], alpha: [], speed: [] };
     const total = Math.max(32, Math.ceil(totalBeats / 8) * 8);
@@ -5814,7 +6124,8 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       const a = bounds[si], b = bounds[si + 1];
       const first = si === 0, last = si === bounds.length - 2;
       const energy = segEnergy(a, b);
-      const amp = (first || last ? 0.35 : 0.55 + energy * 0.65);
+      const calmSeg = opt.theme === 'double' || (opt.theme === 'mix' && energy < 0.5); // 双指主线只小幅对称缓动
+      const amp = (first || last ? 0.35 : 0.55 + energy * 0.65) * (calmSeg ? 0.45 : 1);
       let dir = rand() < 0.5 ? -1 : 1;
       if (dir === -prevDir && rand() < 0.6) dir = prevDir || dir;
       prevDir = dir;
@@ -5835,6 +6146,12 @@ return buildNotes(groups, opt, D, rand, totalBeats);
           if (act.includes('moveX')) delta.moveX = Math.round(dir * (30 + rand() * 70) * amp);
           if (act.includes('moveY')) delta.moveY = Math.round(dir * (18 + rand() * 24) * amp); // 关于 baseY 上下对称，只在自己区域
           if (act.includes('speed')) delta.speed = Math.round(dir * (0.6 + rand() * 0.9) * amp * 10) / 10; // 关于 10 上下对称
+          // 主线 moveY 全程钳在下25%区：对称偏移不超过归位点到区上下界的较小距离
+          delta.moveY = clampN(delta.moveY, -Math.min(home.y + 450, -225 - home.y), Math.min(home.y + 450, -225 - home.y));
+          if (calmSeg) { // 双指幅度硬上限：moveX<=35 / moveY<=15 / rotate<=4 / speed<=0.5
+            delta.moveX = clampN(delta.moveX, -35, 35); delta.moveY = clampN(delta.moveY, -15, 15);
+            delta.rotate = clampN(delta.rotate, -4, 4); delta.speed = clampN(delta.speed, -0.5, 0.5);
+          }
           for (const prop of Object.keys(homeVal)) target[prop] = homeVal[prop] + delta[prop];
         }
       }
@@ -6074,7 +6391,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     const reals = realLines();
     let main = reals[0] ? reals[0].L : null;
     if (!main) { main = defaultLine('判定线 0'); ch.lines.unshift(main); }
-    const baseYs = [-170]; // 有音符的判定线只有一个：主线
+    const baseYs = [-285]; // 主线归位在屏幕下25%区内(moveY -450~-225)，有音符的判定线只有一个
     const lineObjs = [main];
     // 判定线事件：段落级平滑到位后静止，不乱晃不循环（0 空列表）
     const totalBeats = Math.max(16, Math.ceil(Math.max(...notes.map(n => n.endBeat))));
@@ -6122,6 +6439,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     for (const n of notes) {
       if (opt.mode === 'append' && existing.some(m => Math.abs(m.s - n.beat) < 0.06 && Math.abs(m.x - n.x) < 180)) { skipped++; continue; }
       if (opt.mode === 'append' && !pressWithExisting(n)) { skipped++; continue; }
+      if (opt.mode === 'append' && calmNote(opt, n) && existing.some(m => Math.abs(m.s - n.beat) < 0.06)) { skipped++; continue; } // 双指追加不与现有键叠成双押
       // 追加：生成蓝键不进现有长条、生成长条不盖现有蓝键（不动用户原谱，违规跳过）
       if (opt.mode === 'append' && ((n.type === 1 && existing.some(m => m.type === 2 && m.s <= n.beat && n.beat <= m.e)) ||
           (n.type === 2 && existing.some(m => m.type === 1 && n.beat <= m.s && m.s <= n.endBeat)))) { skipped++; continue; }
@@ -6242,7 +6560,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
         fld('落谱方式', inSel([['overwrite', '覆盖现有音符'], ['append', '追加（保留现有）']], opt.mode, v => { opt.mode = v; })),
         fld('BPM', bpmIn),
         fld('Offset（毫秒）', offIn),
-        h('p', { class: 'hint' }, '生成规则：贴鼓点/重音；长条必有，黄键连成串（多指 6-22 个，弧线/波浪），串间隔 Tap/Hold；键不重叠、不碰左右边界；判定线运动后归位且离位不超过8秒、不乱晃不循环，同一位置只有一个打谱判定线；主线运动左右对称（正负成对、归位居中）；左右边界有对称低透明度表演线，背景表演线动作按音乐阶段变化（横扫/竖扫/斜扫/交叉/扩散/旋转/波浪/汇聚，相邻段不同不循环、每次生成不一样，编辑预览/普通试玩显示，纯净模式不显示）；有音符的判定线只有主线一条，表演线/背景线无音符；全部运动平滑缓动；低潮/人声段长条多、密度低、几乎无双押；单押为主，双押/多押只落在较重的音（强拍/重鼓点），高潮才加密多押；双指/IN 档同时按下（含持续长条）最多 2 个；红键占 1%~5%；蓝长条里和开头末尾没有蓝键；排键左右手分区交互、不交叉不纵连；生成后全谱扫描修复。生成后可撤销、可直接试玩。')
+        h('p', { class: 'hint' }, '生成规则：贴鼓点/重音；长条必有，黄键连成串（多指 6-22 个，弧线/波浪），串间隔 Tap/Hold；键不重叠、不碰左右边界；判定线运动后归位且离位不超过8秒、不乱晃不循环，同一位置只有一个打谱判定线；主线运动左右对称（正负成对、归位居中）；左右边界有对称低透明度表演线，背景表演线动作按音乐阶段变化（横扫/竖扫/斜扫/交叉/扩散/旋转/波浪/汇聚，相邻段不同不循环、每次生成不一样，编辑预览/普通试玩显示，纯净模式不显示）；有音符的判定线只有主线一条，表演线/背景线无音符；全部运动平滑缓动；低潮/人声段长条多、密度低、几乎无双押；单押为主，双押/多押只落在较重的音（强拍/重鼓点），高潮才加密多押；双指双押不超过约8%且低潮无双押、键位集中中区无大位移、主线只小幅对称缓动且只在屏幕下25%区域运动；双指/IN 档同时按下（含持续长条）最多 2 个；红键占 1%~5%；蓝长条里和开头末尾没有蓝键；排键左右手分区交互、不交叉不纵连；生成后全谱扫描修复。生成后可撤销、可直接试玩。')
       );
       syncLevel(); updStats();
     }
@@ -6284,7 +6602,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     const groups = menu.querySelectorAll('.tbg');
     if (groups.length) groups[0].appendChild(btn); else menu.appendChild(btn);
   }
-  window.__phiraAuto = { analyzeAudio, estimateBPM, generate, cleanNotes, applyNotes, lineEvents, bgLineEvents, perfPlan, perfLayer, PERF_ACTIONS, openAuto, DIFF, THEMES, X_MAX, pressCap, pressViolations, maxPressOf, enforcePressCap, enforceHoldNoTap, holdTapViolations, clampFlickRatio };
+  window.__phiraAuto = { analyzeAudio, estimateBPM, generate, cleanNotes, applyNotes, lineEvents, bgLineEvents, perfPlan, perfLayer, PERF_ACTIONS, openAuto, DIFF, THEMES, X_MAX, pressCap, pressViolations, maxPressOf, enforcePressCap, enforceHoldNoTap, holdTapViolations, clampFlickRatio, enforceDisplacement };
   if (location.hash === '#auto-chart') setTimeout(openAuto, 600);
 })();
 </script>
