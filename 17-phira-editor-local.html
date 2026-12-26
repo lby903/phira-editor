@@ -4705,6 +4705,15 @@ window.__phiraEditorBridge = {
   };
   const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
   const yieldUI = () => new Promise(r => setTimeout(r, 0));
+  const cancelledError = () => { const e = new Error('已取消制作'); e.code = 'AUTO_CANCELLED'; e.cancelled = true; return e; };
+  const throwIfCancelled = opt => { if (opt && opt._token && opt._token.cancelled) throw cancelledError(); };
+  // 真实进度检查点：先上报已完成的工作比例，再让出主线程给进度动画/取消点击，随后复查取消。
+  async function checkpoint(opt, value, stage) {
+    throwIfCancelled(opt);
+    if (opt && opt._onProg) opt._onProg(clampN(value, 0, 1), stage);
+    await yieldUI();
+    throwIfCancelled(opt);
+  }
   function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   /* 同时按下上限（硬规矩）：同拍键 + 持续中的 Hold 一起数，Drag 串与 Tap 同拍也一起数。
      双指全程<=2；IN 档（定数<=16）同理<=2；结合主题非高潮段<=2、高潮段才放宽到多指上限。 */
@@ -4717,7 +4726,7 @@ window.__phiraEditorBridge = {
   };
 
   /* ---------- 本地音频分析：鼓点 onset / 段落能量 / BPM ---------- */
-  async function analyzeAudio(buffer, onProg) {
+  async function analyzeAudio(buffer, onProg, token) {
     const sr = buffer.sampleRate, chs = [];
     for (let c = 0; c < Math.min(2, buffer.numberOfChannels); c++) chs.push(buffer.getChannelData(c));
     const hop = Math.max(128, Math.round(sr * 0.0116)), win = hop * 4;
@@ -4730,7 +4739,7 @@ window.__phiraEditorBridge = {
         e += v * v; const df = v - prev; hf += df * df; prev = v;
       }
       energy[f] = Math.sqrt(e / (win / 2)); bright[f] = Math.sqrt(hf / (win / 2));
-      if (f % 600 === 599) { if (onProg) onProg(f / nf * 0.7); await yieldUI(); }
+      if (f % 600 === 599) { if (token && token.cancelled) throw cancelledError(); if (onProg) onProg(f / nf * 0.7, '分析音乐 · 检测鼓点'); await yieldUI(); if (token && token.cancelled) throw cancelledError(); }
     }
     const flux = new Float32Array(nf);
     for (let f = 1; f < nf; f++) flux[f] = Math.max(0, energy[f] - energy[f - 1]) * 2 + Math.max(0, bright[f] - bright[f - 1]) * 3;
@@ -4747,7 +4756,7 @@ window.__phiraEditorBridge = {
       let se = 0, sn = 0; const sf = Math.round(0.4 * fps);
       for (let j = f; j < Math.min(nf, f + sf); j++) { se += energy[j]; sn++; }
       onsets.push({ t: f / fps, s: flux[f] / thr, low: energy[f], high: bright[f], sus: sn ? (se / sn) / (energy[f] + 1e-6) : 0 });
-      if (f % 4000 === 3999) { if (onProg) onProg(0.7 + f / nf * 0.3); await yieldUI(); }
+      if (f % 4000 === 3999) { if (token && token.cancelled) throw cancelledError(); if (onProg) onProg(0.7 + f / nf * 0.3, '分析音乐 · 划分段落能量'); await yieldUI(); if (token && token.cancelled) throw cancelledError(); }
     }
     const sections = [], secF = Math.round(2 * fps);
     for (let a = 0; a < nf; a += secF) {
@@ -4756,7 +4765,8 @@ window.__phiraEditorBridge = {
     }
     const emax = Math.max(1e-6, ...sections.map(s => s.e));
     sections.forEach(s => s.e = +(s.e / emax).toFixed(3));
-    if (onProg) onProg(1);
+    if (token && token.cancelled) throw cancelledError();
+    if (onProg) onProg(1, '分析音乐 · 完成');
     return { onsets, sections, duration: buffer.duration };
   }
 
@@ -4808,7 +4818,9 @@ window.__phiraEditorBridge = {
     return out;
   }
 
-  async function generate(an, opt, onProg) {
+  async function generate(an, opt, onProg, token) {
+    opt._token = token || opt._token || null; opt._onProg = onProg || null;
+    await checkpoint(opt, 0.02, '排键 · 整理鼓点');
     const D = DIFF[opt.diff] || DIFF.IN, rand = rng(opt.seed || 1);
     const bpm = clampN(+opt.bpm || 120, 40, 300), spb = 60 / bpm, off = (+opt.offset || 0) / 1000;
     const totalBeats = Math.max(4, Math.floor((an.duration - off) / spb));
@@ -4839,6 +4851,7 @@ window.__phiraEditorBridge = {
     const sSorted = [...onsetAt.values()].map(o => o.s).sort((a, b) => a - b);
     const heavyThr = sSorted.length ? Math.max(0.9, sSorted[Math.min(sSorted.length - 1, Math.floor(sSorted.length * 0.55))]) : 1.2;
     const heavyThrCalm = sSorted.length ? Math.max(heavyThr * 1.25, sSorted[Math.min(sSorted.length - 1, Math.floor(sSorted.length * 0.85))]) : 1.5; // 双指只最重音才双押
+    await checkpoint(opt, 0.10, '排键 · 按段落分配键数');
     const bars = Math.ceil(totalBeats / 4);
     const barEnergy = [], barWeight = [], barCap = [];
     const slotsPerBar = Math.round(4 / D.grid);
@@ -4989,7 +5002,7 @@ window.__phiraEditorBridge = {
         }
       }
       for (const c of chosen) groups.push({ beat: c.beat, size: size.get(c.beat), s: c.s, sus: c.sus, climax, low, energy: barEnergy[bar] });
-      if (onProg && bar % 16 === 15) { onProg(bar / bars); await yieldUI(); }
+      if (bar % 4 === 3 || bar === bars - 1) await checkpoint(opt, 0.12 + 0.36 * (bar + 1) / bars, '排键 · 逐小节选键');
     }
     groups.sort((a, b) => a.beat - b.beat);
     // 多指/结合高潮保障三押：把弱单押挪到强拍叠成三/四押，总键数不变
@@ -5034,7 +5047,8 @@ window.__phiraEditorBridge = {
       }
       for (let i = groups.length - 1; i >= 0; i--) if (!groups[i].size) groups.splice(i, 1);
     }
-return buildNotes(groups, opt, D, rand, totalBeats);
+await checkpoint(opt, 0.50, '排键 · 分配音符类型');
+    return buildNotes(groups, opt, D, rand, totalBeats);
   }
 
 /* ---------- 落键：精确配额 + Hold 长条 + Drag 黄键连串 + 硬约束排 X ----------
@@ -5042,7 +5056,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
      Drag 只以 4-12 个一串的平滑曲线出现，串间隔 Tap/Hold 段，不散、不全曲一条。
      不重叠：同拍间距>=300；相邻<0.5拍 X 距>=180（黄串内部相邻步进 60-210 除外）；
      Hold 期间其他键距 Hold 的 X >=220；同 X 纵连双指>=1拍、多指>=0.5拍。 */
-  function buildNotes(groups0, opt, D, rand, totalBeats) {
+  async function buildNotes(groups0, opt, D, rand, totalBeats) {
     const theme = opt.theme, lvB = +opt.level || (opt.diff === 'AT' ? 16 : 14), maxChord = theme === 'double' || lvB <= 16 ? 2 : lvB < 18 ? 4 : 5;
     const multiLike = theme === 'multi' || theme === 'mix';
     const calmG = g => theme === 'double' || (theme === 'mix' && !g.climax); // 双指/结合非高潮：无大位移、键位集中中区
@@ -5168,6 +5182,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       quota[1] += quota[2] - holds.length; quota[2] = holds.length; // 极端短曲放不下时如实转 Tap
     }
 
+    await checkpoint(opt, 0.54, '排键 · 安排黄键连串');
     /* ----- Drag 黄键连串：每串 4-12 个，串间隔 Tap/Hold 段 ----- */
     const chains = [];
     if (quota[4] >= 4) {
@@ -5272,6 +5287,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       }
     }
 
+    await checkpoint(opt, 0.57, '排键 · 安排红键与长条');
     /* ----- Flick：重音优先，一组一个 ----- */
     {
       const cands = groups.map(g => ({
@@ -5317,6 +5333,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       }
     }
 
+    await checkpoint(opt, 0.60, '排键 · 摆放音符位置');
     /* ----- X 排布：硬约束 + 一步前瞻 ----- */
     const lanesAll = []; for (let x = -450; x <= 450; x += 75) lanesAll.push(x);
     const lanesCalm = lanesAll.filter(x => Math.abs(x) <= 300); // 双指键位集中中区
@@ -5457,7 +5474,8 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       return gNotes;
     };
     let prevCentroid = 0, lastSteps = [], prevBeat = -9, prevSingleX = null;
-    for (const g of groups) {
+    for (let gi = 0; gi < groups.length; gi++) { const g = groups[gi];
+      if (gi % 24 === 0) await checkpoint(opt, 0.60 + 0.18 * gi / Math.max(1, groups.length), '排键 · 摆放音符位置');
       // 黄串入口无大位移：串首离上一组太远时整串平移（步进不变、中区内）靠过去
       if (calmG(g) && g.chain >= 0 && g.chainIdx === 0 && g.dragX != null && placedGroups.length) {
         const pg = placedGroups[placedGroups.length - 1];
@@ -5529,12 +5547,13 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       if (g.size === 1) { lastSteps.push(gNotes[0].x - prevCentroid); if (lastSteps.length > 4) lastSteps.shift(); prevSingleX = gNotes[0].x; }
       prevCentroid = cx; prevBeat = g.beat;
     }
-    repairOverlaps(notes, theme, totalBeats, maxChord, opt);
+    await checkpoint(opt, 0.79, '修复校验 · 消除重叠');
+    await repairOverlaps(notes, theme, totalBeats, maxChord, opt);
     return cleanNotes(notes, opt);
   }
 
   // 局部修复：极端密度下贪心放宽留下的重叠，挪单个键或整串平移消除
-  function repairOverlaps(notes, theme, totalBeats, maxChord, opt) {
+  async function repairOverlaps(notes, theme, totalBeats, maxChord, opt) {
     const pairBad = (a, b) => {
       const dt = Math.abs(a.beat - b.beat), dx = Math.abs(a.x - b.x);
       if (dt === 0) return dx < 200; // 五押间距下限，普通押实际排布 >=300
@@ -5564,6 +5583,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     const noteOk = (n, checkPress) => notes.every(m => m === n || !pairBad(n, m)) && (!checkPress || pressOk(n));
     const tried = new Set();
     for (let iter = 0; iter < 2000; iter++) {
+      if (iter % 8 === 0) await checkpoint(opt, 0.79 + 0.05 * Math.sqrt(iter / 2000), '修复校验 · 消除重叠');
       let pair = null;
       outer: for (let i = 0; i < notes.length; i++)
         for (let j = i + 1; j < notes.length; j++) {
@@ -5666,7 +5686,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
   }
   /* 生成后硬修复：扫出超上限就降押——先把多余键挪到附近有空位的拍，
      挪不走就截短持续中的 Hold（尾判落到该拍），实在无解才删多余键；复扫为 0 才算完。 */
-  function enforcePressCap(notes, opt, totalBeats) {
+  async function enforcePressCap(notes, opt, totalBeats) {
     const endLimit = totalBeats || Math.max(0, ...notes.map(n => n.endBeat || n.beat)) + 4;
     const countAt = (b, exclude) => notes.filter(m => m !== exclude && m.beat === b).length +
       notes.filter(m => m !== exclude && m.type === 2 && m.beat < b && b < m.endBeat).length;
@@ -5726,6 +5746,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       return false;
     };
     for (let iter = 0; iter < notes.length * 4 + 100; iter++) {
+      if (iter % 20 === 0) { const r = opt._progRange || [0.86, 0.90]; await checkpoint(opt, r[0] + (r[1] - r[0]) * iter / (notes.length * 4 + 100), '修复校验 · 同押上限'); }
       const v = pressViolations(notes, opt)[0];
       if (!v) break;
       let excess = v.count - v.cap, progressed = false;
@@ -5774,7 +5795,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     const holds = notes.filter(n => n.type === 2);
     return notes.filter(n => n.type === 1 && holds.some(h => h.beat <= n.beat && n.beat <= h.endBeat));
   }
-  function enforceHoldNoTap(notes, opt, totalBeats) {
+  async function enforceHoldNoTap(notes, opt, totalBeats) {
     const endLimit = totalBeats || Math.max(0, ...notes.map(n => n.endBeat || n.beat)) + 4;
     const holds = notes.filter(n => n.type === 2);
     const inHold = beat => holds.some(h => h.beat <= beat && beat <= h.endBeat);
@@ -5824,6 +5845,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       return false;
     };
     for (let iter = 0; iter < notes.length * 3 + 100; iter++) {
+      if (iter % 20 === 0) { const r = opt._progRange || [0.90, 0.93]; await checkpoint(opt, r[0] + (r[1] - r[0]) * iter / (notes.length * 3 + 100), '修复校验 · 长条无蓝键'); }
       const bad = notes.filter(n => n.type === 1 && inHold(n.beat));
       if (!bad.length) break;
       const n = bad[0];
@@ -5867,7 +5889,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
   /* 双指无大位移硬修复：相邻组最近键 X 跳跃<=350、同手(同侧单键)跳跃<=250、键位集中中区(|x|<=300)。
      结合主题只管非高潮组。挪单个键或整串平移，守不重叠/长条距离/同拍间距。 */
   const calmNote = (opt, n) => opt.theme === 'double' || (opt.theme === 'mix' && !n.climax);
-  function enforceDisplacement(notes, opt) {
+  async function enforceDisplacement(notes, opt) {
     enforceDisplacement.changed = false;
     if (!opt || opt.theme === 'multi') return notes;
     const xOkFor = (n, x, ignore) => {
@@ -5890,6 +5912,7 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     };
     const tried = new Set();
     for (let iter = 0; iter < notes.length * 2 + 100; iter++) {
+      if (iter % 20 === 0) { const r = opt._progRange || [0.94, 0.97]; await checkpoint(opt, r[0] + (r[1] - r[0]) * iter / (notes.length * 2 + 100), '修复校验 · 位移与手感'); }
       notes.sort((a, b) => a.beat - b.beat || a.x - b.x);
       const beats = [...new Set(notes.map(n => n.beat))].sort((a, b) => a - b);
       let bad = null;
@@ -6058,11 +6081,12 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     return notes;
   }
 
-  function cleanNotes(raw, opt) {
+  async function cleanNotes(raw, opt) {
     const byBeat = new Map(), out = [];
     const arr = (raw || []).filter(n => n && isFinite(n.beat) && n.beat >= 0)
       .sort((a, b) => a.beat - b.beat || a.x - b.x);
-    for (const n of arr) {
+    for (let ai = 0; ai < arr.length; ai++) { const n = arr[ai];
+      if (ai % 400 === 0) await checkpoint(opt, 0.845 + 0.015 * ai / Math.max(1, arr.length), '修复校验 · 整理音符');
       n.x = clampN(Math.round(n.x), -X_MAX, X_MAX);
       if (n.endBeat == null || n.endBeat < n.beat) n.endBeat = n.type === 2 ? n.beat + 0.5 : n.beat;
       const same = byBeat.get(n.beat) || [];
@@ -6081,12 +6105,18 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     const limit = Math.max(0, ...out.map(n => n.endBeat)) + 4;
     let notes = out;
     for (let i = 0; i < 6; i++) {
-      notes = enforcePressCap(notes, opt, limit);
-        notes = enforceHoldNoTap(notes, opt, limit);
-        notes = clampFlickRatio(notes);
-        notes = enforceDisplacement(notes, opt);
+      const base = 0.86 + 0.11 * i / 6, step = 0.11 / 6;
+      opt._progRange = [base, base + step * 0.35];
+      notes = await enforcePressCap(notes, opt, limit);
+      opt._progRange = [base + step * 0.35, base + step * 0.65];
+      notes = await enforceHoldNoTap(notes, opt, limit);
+      await checkpoint(opt, base + step * 0.72, '修复校验 · 红键比例');
+      notes = clampFlickRatio(notes);
+      opt._progRange = [base + step * 0.72, base + step];
+      notes = await enforceDisplacement(notes, opt);
       if (!pressViolations(notes, opt).length && !holdTapViolations(notes).length && !enforceDisplacement.changed) break;
     }
+    await checkpoint(opt, 0.98, '修复校验 · 完成');
     return notes;
   }
 
@@ -6482,10 +6512,103 @@ return buildNotes(groups, opt, D, rand, totalBeats);
     };
     const body = h('div', { class: 'ai-panel' });
     const stats = h('p', { class: 'hint' }, '');
-    const progWrap = h('div', { style: 'display:none;background:var(--line);border-radius:4px;height:8px;overflow:hidden' },
-      h('div', { style: 'height:100%;width:0;background:var(--accent);transition:width .2s' }));
-    const progBar = progWrap.firstChild;
-    const setProg = v => { progWrap.style.display = v == null ? 'none' : ''; if (v != null) progBar.style.width = Math.round(v * 100) + '%'; };
+    if (!document.getElementById('autoProgCss')) {
+      const st = document.createElement('style'); st.id = 'autoProgCss';
+      st.textContent = `
+        .auto-prog{background:transparent;color:var(--fg);padding:26px 2px 10px;margin:0;border:0;box-shadow:none}
+        .auto-prog-head{display:flex;align-items:baseline;justify-content:space-between;gap:20px}
+        .auto-prog-title{font-size:17px;font-weight:300;letter-spacing:.22em;color:var(--fg);white-space:nowrap}
+        .auto-prog-stage{margin-top:10px;font-size:11px;font-weight:300;letter-spacing:.14em;color:var(--mute);min-height:15px}
+        .auto-prog-pct{font-size:15px;font-weight:300;font-variant-numeric:tabular-nums;color:var(--mute)}
+        .auto-prog-track{position:relative;height:2px;margin:22px 0 0;background:var(--line)}
+        .auto-prog-bar{height:100%;width:0;background:var(--fg);will-change:width}
+        .auto-prog-head-dot{display:none}
+        .auto-prog-steps{display:flex;gap:22px;margin-top:16px}
+        .auto-prog-step{font-size:11px;font-weight:300;letter-spacing:.14em;color:var(--mute);opacity:.55;transition:color .4s,opacity .4s}
+        .auto-prog-step i{display:none}
+        .auto-prog-step.on{color:var(--fg);opacity:1}
+        .auto-prog-step.done{color:var(--mute)}
+        .auto-prog-actions{display:flex;justify-content:flex-end;margin-top:20px}
+        .auto-prog-cancel{background:none;border:0;padding:2px 0;font-size:13px;font-weight:300;letter-spacing:.14em;color:var(--mute);cursor:pointer}
+        .auto-prog-cancel:hover:not(:disabled){color:var(--fg)}
+        .auto-prog-cancel:disabled{opacity:.45;cursor:default}
+        @media(max-width:560px){.auto-prog{padding:20px 2px 8px}.auto-prog-title{font-size:15px;letter-spacing:.16em}.auto-prog-steps{gap:14px}}
+        @media(prefers-reduced-motion:reduce){.auto-prog-step{transition:none}}
+      `;
+      document.head.appendChild(st);
+    }
+    let job = null, genBtn = null, seedBtn = null, footerCancelBtn = null;
+    let progTarget = 0, progShown = 0, progRaf = 0;
+    const progTitle = h('div', { class: 'auto-prog-title' }, '正在按要求制作谱面');
+    const progStage = h('div', { class: 'auto-prog-stage' }, '准备中');
+    const progPct = h('div', { class: 'auto-prog-pct' }, '0%');
+    const progBar = h('div', { class: 'auto-prog-bar' });
+    const progDot = h('div', { class: 'auto-prog-head-dot', style: 'left:0%' });
+    const progSteps = ['分析音乐', '排键', '修复校验', '落谱'].map(name =>
+      h('div', { class: 'auto-prog-step' }, h('i'), h('span', null, name)));
+    const progCancelBtn = h('button', { class: 'auto-prog-cancel', onclick: () => cancelJob() }, '取消');
+    const progWrap = h('div', { class: 'auto-prog', style: 'display:none', role: 'progressbar', 'aria-label': '自动制谱进度', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' },
+      h('div', { class: 'auto-prog-head' }, h('div', null, progTitle, progStage), progPct),
+      h('div', { class: 'auto-prog-track' }, progBar, progDot),
+      h('div', { class: 'auto-prog-steps' }, progSteps),
+      h('div', { class: 'auto-prog-actions' }, progCancelBtn));
+    const paintProg = () => {
+      const pct = Math.round(progShown * 100);
+      progBar.style.width = (progShown * 100).toFixed(2) + '%';
+      progDot.style.left = (progShown * 100).toFixed(2) + '%';
+      progPct.textContent = pct + '%';
+      progWrap.setAttribute('aria-valuenow', String(pct));
+    };
+    const animateProg = () => {
+      cancelAnimationFrame(progRaf);
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const tick = () => {
+        const diff = progTarget - progShown;
+        progShown = reduced || Math.abs(diff) < 0.0015 ? progTarget : progShown + diff * 0.14;
+        paintProg();
+        if (progShown !== progTarget) progRaf = requestAnimationFrame(tick);
+      };
+      progRaf = requestAnimationFrame(tick);
+    };
+    const setProg = (v, stage) => {
+      if (v == null) { progWrap.style.display = 'none'; progTarget = 0; progShown = 0; paintProg(); return; }
+      progWrap.style.display = '';
+      progTarget = Math.max(progTarget, clampN(v, 0, 1)); // 只跟随真实完成量单调前进，不回跳、不假跳
+      if (stage) {
+        progStage.textContent = stage;
+        const idx = Math.max(0, progSteps.findIndex((el, i) => stage.startsWith(['分析音乐', '排键', '修复校验', '落谱'][i])));
+        progSteps.forEach((el, i) => { el.className = 'auto-prog-step' + (i < idx || progTarget >= 1 ? ' done' : i === idx ? ' on' : ''); });
+      }
+      animateProg();
+    };
+    const resetProg = () => { progTarget = 0; progShown = 0; paintProg(); progSteps.forEach(el => { el.className = 'auto-prog-step'; }); };
+    function cancelJob() {
+      if (!job || job.token.cancelled || job.noCancel) return;
+      job.token.cancelled = true;
+      progCancelBtn.disabled = true; progCancelBtn.textContent = '正在取消…';
+      if (footerCancelBtn) { footerCancelBtn.disabled = true; footerCancelBtn.textContent = '正在取消…'; }
+      progStage.textContent = '正在取消制作，原谱面不会改动';
+    }
+    function beginJob(kind) {
+      const token = { cancelled: false };
+      job = { kind, token, noCancel: false, disabled: [] };
+      resetProg();
+      progCancelBtn.disabled = false; progCancelBtn.textContent = '取消';
+      const lock = el => { if (el && !el.disabled) { el.disabled = true; job.disabled.push(el); } };
+      body.querySelectorAll('button,input,select,textarea').forEach(el => { if (el !== progCancelBtn) lock(el); });
+      lock(genBtn); lock(seedBtn);
+      if (footerCancelBtn) footerCancelBtn.textContent = '取消制作';
+      if (genBtn) genBtn.textContent = kind === 'generate' ? '制作中…' : '生成谱面';
+      return job;
+    }
+    function endJob() {
+      if (!job) return;
+      job.disabled.forEach(el => { el.disabled = false; });
+      job = null;
+      if (footerCancelBtn) { footerCancelBtn.disabled = false; footerCancelBtn.textContent = '取消'; }
+      if (genBtn) { genBtn.disabled = false; genBtn.textContent = '生成谱面'; }
+      if (seedBtn) seedBtn.disabled = false;
+    }
     const defaultTarget = () => {
       if (!cache.an) return 0;
       const themeMul = opt.theme === 'double' ? 0.92 : opt.theme === 'multi' ? 1.12 : 1;
@@ -6503,22 +6626,48 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       stats.textContent = '鼓点 ' + cache.an.onsets.length + ' 个 · 时长 ' + cache.an.duration.toFixed(1) + 's · BPM ' + opt.bpm +
         ' · ' + THEMES[opt.theme].name + ' / ' + opt.diff + ' Lv.' + opt.level + ' · 预计约 ' + opt.target + ' 键（音符不碰左右边界）';
     };
-    const analyze = async () => {
+    const analyze = async (ctx) => {
       if (!S.music) { toast('请先导入音乐'); return false; }
       if (!S.music.buffer) { toast('音乐解码中，稍等再试'); return false; }
-      if (cache.an && cache.music === S.music) return true;
-      setProg(0); stats.textContent = '正在分析音乐…';
+      if (cache.an && cache.music === S.music) {
+        if (ctx) ctx.report(1, '分析音乐 · 已完成');
+        return true;
+      }
+      if (!ctx && job) return false;
+      const own = ctx ? null : beginJob('analyze');
+      const token = ctx ? ctx.token : own.token;
+      const report = ctx ? ctx.report : (v, stage) => setProg(v, stage);
+      stats.textContent = '正在分析音乐…';
+      report(0, '分析音乐 · 检测鼓点');
       try {
-        cache.an = await analyzeAudio(S.music.buffer, setProg);
-        cache.music = S.music;
-        cache.est = estimateBPM(cache.an.onsets);
-        opt.bpm = cache.est.bpm; opt.offset = cache.est.offset;
+        const an = await analyzeAudio(S.music.buffer, report, token);
+        if (token.cancelled) throw cancelledError();
+        const est = estimateBPM(an.onsets);
+        if (token.cancelled) throw cancelledError();
+        cache.an = an; cache.music = S.music; cache.est = est;
+        opt.bpm = est.bpm; opt.offset = est.offset;
         const bi = body.querySelector('#autoBpm'), oi = body.querySelector('#autoOff');
         if (bi) bi.value = opt.bpm; if (oi) oi.value = opt.offset;
-        setProg(null); updStats();
-        toast('分析完成：BPM 约 ' + opt.bpm + '，鼓点 ' + cache.an.onsets.length + ' 个');
+        updStats();
+        if (!ctx) {
+          setProg(1, '分析音乐 · 完成');
+          toast('分析完成：BPM 约 ' + opt.bpm + '，鼓点 ' + cache.an.onsets.length + ' 个');
+          setTimeout(() => { if (!job) setProg(null); }, 650);
+        }
         return true;
-      } catch (e) { setProg(null); stats.textContent = '分析失败：' + e.message; return false; }
+      } catch (e) {
+        if (e && e.cancelled) {
+          stats.textContent = '已取消分析，原谱面未改动。';
+          if (ctx) throw e;
+          setProg(null); toast('已取消分析');
+          return false;
+        }
+        setProg(null); stats.textContent = '分析失败：' + e.message;
+        if (ctx) throw e;
+        return false;
+      } finally {
+        if (own) endJob();
+      }
     };
     const importBtn = h('button', { onclick: () => {
       pickFile('audio/*,.mp3,.ogg,.wav,.flac,.m4a', f => {
@@ -6565,31 +6714,62 @@ return buildNotes(groups, opt, D, rand, totalBeats);
       syncLevel(); updStats();
     }
     render();
-    const genBtn = h('button', { class: 'prim', onclick: async () => {
+    genBtn = h('button', { class: 'prim', onclick: async () => {
+      if (job) return;
       if (!S.music) { toast('请先导入音乐'); stats.textContent = '尚未导入音乐：先点「导入音乐」。'; return; }
-      if (!await analyze()) return;
-      if (!opt.target) opt.target = defaultTarget();
-      genBtn.disabled = true; genBtn.textContent = '生成中…';
+      if (!S.music.buffer) { toast('音乐解码中，稍等再试'); return; }
+      const cur = beginJob('generate');
+      const token = cur.token;
       try {
-        setProg(0);
-        const notes = await generate(cache.an, opt, setProg);
-        setProg(null);
+        setProg(0, '分析音乐 · 检测鼓点');
+        const ok = await analyze({ token, report: (v, stage) => setProg(v * 0.25, stage) });
+        if (!ok) throw new Error('音乐分析未完成');
+        if (token.cancelled) throw cancelledError();
+        if (!opt.target) opt.target = defaultTarget();
+        const notes = await generate(cache.an, opt,
+          (v, stage) => setProg(0.25 + v * 0.67, stage), token);
+        if (token.cancelled) throw cancelledError();
         if (!notes.length) throw new Error('没有生成音符，检查 BPM 或换一首音乐');
+        setProg(0.94, '落谱 · 写入判定线');
+        await yieldUI();
+        if (token.cancelled) throw cancelledError();
+        cur.noCancel = true; // 落谱是同步写入，开始后不再接受取消，避免半成品
+        progCancelBtn.disabled = true; progCancelBtn.textContent = '正在落谱…';
+        if (footerCancelBtn) footerCancelBtn.disabled = true;
         const r = applyNotes(notes, opt);
+        setProg(1, '落谱 · 完成');
         stats.textContent = '生成完成：' + r.added + ' 键 · 最大同押 ' + r.maxPress +
           (opt.theme === 'double' ? '（双指上限 2）' : '') +
           (r.skipped ? ' · 追加时跳过 ' + r.skipped + ' 个会超同押上限/重叠的键' : '');
+        await new Promise(r2 => setTimeout(r2, 520));
+        endJob();
         closeModal();
         toast('自动制谱完成：' + r.added + ' 键（Tap ' + r.byType[1] + ' / Hold ' + r.byType[2] +
           ' / Flick ' + r.byType[3] + ' / Drag ' + r.byType[4] + '），最大同押 ' + r.maxPress + '，不满意可撤销');
       } catch (e) {
-        setProg(null); stats.textContent = '生成失败：' + e.message; toast('自动制谱失败：' + e.message);
+        if (e && e.cancelled) {
+          setProg(null);
+          stats.textContent = '已取消制作，原谱面未改动。';
+          toast('已取消制作，原谱面未改动');
+        } else {
+          setProg(null); stats.textContent = '生成失败：' + e.message; toast('自动制谱失败：' + e.message);
+        }
+      } finally {
+        endJob();
       }
-      genBtn.disabled = false; genBtn.textContent = '生成谱面';
     } }, '生成谱面');
-    const seedBtn = h('button', { onclick: () => { opt.seed = Math.floor(Math.random() * 1e9); toast('已换随机种子，生成会是另一版'); } }, '换一版');
-    const box = openModal('自动制谱', body, [h('button', { onclick: closeModal }, '取消'), seedBtn, genBtn]);
+    seedBtn = h('button', { onclick: () => { if (!job) { opt.seed = Math.floor(Math.random() * 1e9); toast('已换随机种子，生成会是另一版'); } } }, '换一版');
+    footerCancelBtn = h('button', { onclick: () => { if (job) cancelJob(); else closeModal(); } }, '取消');
+    const box = openModal('自动制谱', body, [footerCancelBtn, seedBtn, genBtn]);
     box.classList.add('wide');
+    // 点遮罩/Esc 关掉面板时也真正取消制作，绝不在后台继续落谱
+    const mo = new MutationObserver(() => {
+      if (!document.contains(box)) {
+        if (job && !job.noCancel) job.token.cancelled = true;
+        else mo.disconnect();
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
     if (S.music && S.music.buffer && (!cache.an || cache.music !== S.music)) analyze();
   }
 
