@@ -433,7 +433,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <span class="time" id="tTime">00:00.000</span>
       <input type="range" id="tSeek" min="0" max="60000" value="0" aria-label="进度">
       <span class="dim" id="tBeat">第 0.00 拍</span>
-      <label>倍速 <select id="tRate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option></select></label>
+      <label>倍速 <select id="tRate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option></select></label>
       <div class="opts" role="group" aria-label="显示与播放选项">
       <label class="chk"><input type="checkbox" id="tHit" checked>打击音</label>
       <label class="chk"><input type="checkbox" id="tFollow" checked>时间轴跟随</label>
@@ -1069,10 +1069,10 @@ function toast(msg) {
 let modalEl = null;
 let modalOnClose = null;
 function closeModal() { if (modalEl) { modalEl.remove(); modalEl = null; const f = modalOnClose; modalOnClose = null; if (f) f(); } }
-function openModal(title, body, actions) {
+function openModal(title, body, actions, sticky) {
   closeModal();
   const box = h('div', { class: 'modal', role: 'dialog' }, h('h3', null, title), h('div', { class: 'modal-body' }, body), h('div', { class: 'modal-act' }, actions));
-  modalEl = h('div', { class: 'overlay', onpointerdown: e => { if (e.target === modalEl) closeModal(); } }, box);
+  modalEl = h('div', { class: 'overlay', onpointerdown: e => { if (!sticky && e.target === modalEl) closeModal(); } }, box);
   document.body.append(modalEl);
   return box;
 }
@@ -1291,7 +1291,7 @@ function scheduleHits(t) {
   P.hitUpTo = hi;
 }
 const offSec = () => S.chart.meta.offset / 1000;
-function songEnd() { const C = cache(); let e = C.noteEnd; { const md = S.music && (S.music.dur || (S.music.buffer && S.music.buffer.duration)); if (md) e = Math.max(e, md - offSec()); } return Math.max(e + 2, 10); }
+function songEnd() { const C = cache(); let e = C.noteEnd; { const m = S.music; if (m) { const md = Math.max(0, ...[m.dur, m.buffer && m.buffer.duration, m.el && m.el.duration].filter(x => isFinite(x) && x > 0)); if (md) e = Math.max(e, md - offSec()); } } return Math.max(e + 2, 10); }
 let _olat = 0;
 const latency = () => clamp((S.latMs || 0) / 1000 + _olat, -0.5, 1.2);
 function stopSrc() { if (P.wa) { try { P.wa.src.stop(); } catch (e) { } P.wa = null; } }
@@ -1437,6 +1437,34 @@ function imgGateSpan(L, ns, ne) {   // 把显示段改到 [ns,ne]：段内保留
   evs.push(mkEv(ne, ne, 0, 0));
   L.layers.forEach((ly, i) => { ly.alpha = i === 0 ? evs : []; });
   L.extra = L.extra || {}; L.extra.phiraImgSpan = [Math.round(ns * 10000) / 10000, Math.round(ne * 10000) / 10000];
+  if (L.extra.phiraFade) imgApplyFade(L, L.extra.phiraFade[0], L.extra.phiraFade[1]);
+}
+/* 渐显/渐隐（秒）：按显示时间段重写透明度事件 */
+function imgPeakAlpha(L, s, e) { let mx = 0; for (let k = 0; k <= 200; k++) mx = Math.max(mx, imgAlphaAt(L, s + (e - s) * k / 200)); return mx > 20 ? mx : 255; }
+function imgFadeOf(L) {   // 已设置过就用设置值；否则从现有透明度曲线估算
+  const f = L.extra && L.extra.phiraFade;
+  if (Array.isArray(f)) return { fin: +f[0] || 0, fout: +f[1] || 0 };
+  const sp = imgSpanOf(L), peak = imgPeakAlpha(L, sp.s, sp.e) * 0.97;
+  let a = sp.s, b = sp.e; const step = Math.max(0.01, (sp.e - sp.s) / 800);
+  while (a < sp.e && imgAlphaAt(L, a) < peak) a += step;
+  while (b > a && imgAlphaAt(L, b - 1e-6) < peak) b -= step;
+  return { fin: Math.round((secOfBeat(a) - secOfBeat(sp.s)) * 100) / 100, fout: Math.round((secOfBeat(sp.e) - secOfBeat(b)) * 100) / 100 };
+}
+function imgApplyFade(L, fin, fout) {
+  const sp = imgSpanOf(L), peak = imgPeakAlpha(L, sp.s, sp.e);
+  const t0 = secOfBeat(sp.s), t1 = secOfBeat(sp.e), len = t1 - t0;
+  let i = Math.max(0, +fin || 0), o = Math.max(0, +fout || 0);
+  const k = i + o > len ? len / (i + o) : 1;   // 两段加起来超过显示时长时按比例缩短
+  const r = v => Math.round(v * 10000) / 10000;
+  const a = r(cache().tm.s2b(t0 + i * k)), b = Math.max(a, r(cache().tm.s2b(t1 - o * k)));
+  const ev = [];
+  if (sp.s > 0) ev.push(mkEv(0, sp.s, 0, 0));
+  if (a > sp.s) ev.push(mkEv(sp.s, a, 0, peak));
+  if (b > a) ev.push(mkEv(a, b, peak, peak));
+  if (sp.e > b) ev.push(mkEv(b, sp.e, peak, 0));
+  ev.push(mkEv(sp.e, sp.e, 0, 0));
+  L.layers.forEach((ly, n) => { ly.alpha = n === 0 ? ev : []; });
+  L.extra = L.extra || {}; L.extra.phiraImgSpan = [sp.s, sp.e]; L.extra.phiraFade = [i, o];
 }
 function imgShiftTime(L, db) {   // 整体移时间：所有事件（含 extended）平移，动画形状不变，大小不变
   if (!db) return;
@@ -2798,6 +2826,9 @@ function secTexFx() {   // 选中图片特效线（Texture 判定线）时的编
     h('button', { onclick: () => pickTexFile(nm => { pushUndo(); L.extra.Texture = nm; touch(); renderInsp(); toast('已替换图片：' + nm); }) }, '替换图片…'),
     h('button', { onclick: () => { pushUndo(); const c = JSON.parse(JSON.stringify(L)); c.name += ' 副本'; ch.lines.push(c); touch(); selectLine(ch.lines.length - 1); } }, '复制此线')));
   { const sp = imgSpanOf(L); body.push(h('p', { class: 'hint' }, '显示时间：第 ' + fmtNum(sp.s) + '–' + fmtNum(sp.e) + ' 拍（在音轨顶部图片小点条拖动移时间、拖两端拉长短）。大小只能在预览区拖图片四角手柄调。')); }
+  { const fd = imgFadeOf(L), set = (i, v) => { pushUndo(); const c = imgFadeOf(L); imgApplyFade(L, i ? c.fin : v, i ? v : c.fout); touch(); renderInsp(); };
+    body.push(fld('渐显时间 (秒)', inNum(fd.fin, v => set(0, v), { step: 0.1, min: 0 })), fld('渐隐时间 (秒)', inNum(fd.fout, v => set(1, v), { step: 0.1, min: 0 })),
+      h('p', { class: 'hint' }, '0 表示直接出现/消失。修改后会替换这张图原有的透明度动画（可撤销）。')); }
   body.push(fld('透明度 0–1', inNum(L.texAlpha == null ? 1 : L.texAlpha, v => { pushUndo(); L.texAlpha = clamp(v, 0, 1); touch(); }, { step: 0.05, min: 0, max: 1 })));
   body.push(fld('zOrder（越大越上层）', inNum(+(L.extra.zOrder) || 0, v => { pushUndo(); L.extra.zOrder = Math.round(v); touch(); }, { step: 1 })));
   const posEd = (axis, cur) => v => { pushUndo(); const orig = texMoveOrig(L); texTranslate(L, orig, axis === 'x' ? v - cur : 0, axis === 'y' ? v - cur : 0); touch(); renderInsp(); };
@@ -2842,6 +2873,267 @@ function secTextFx() {   // 选中文字线（extended.textEvents）时的编辑
   body.push(h('p', { class: 'hint' }, '位置微调整体平移移动轨迹；字号等比放大原缩放动画，未改时导出 textEvents 与原谱一致。'));
   const d = sec('textfx', '文字线 · ' + evs.length + ' 个文字事件', body, true); d.id = 'sec-textfx'; return d;
 }
+/* ===== 歌词：读取 LRC / 纯文本，一键生成文字线 ===== */
+function parseLyrics(src) {
+  const timed = [], plain = []; let shift = 0;
+  for (const raw of String(src || '').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const off = /^\s*\[offset:\s*([+-]?\d+)\s*\]/i.exec(raw); if (off) { shift = +off[1] / 1000; continue; }
+    if (/^\s*\[(ti|ar|al|by|au|length|re|ve|kana|language):/i.test(raw)) continue;
+    const times = []; const tag = /^\s*\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/; let rest = raw, m;
+    while ((m = tag.exec(rest))) { times.push(+m[1] * 60 + parseFloat(m[2].replace(':', '.'))); rest = rest.slice(m[0].length); }
+    const text = rest.replace(/<\d+:\d+(?:\.\d+)?>/g, '').trim();
+    if (times.length) times.forEach(t => timed.push({ t, text }));
+    else if (text) plain.push(text);
+  }
+  timed.forEach(x => { x.t = Math.max(0, x.t - shift); });
+  timed.sort((a, b) => a.t - b.t);
+  return { timed, plain };
+}
+function lyricEvents(list) {   // list: [{s 拍, e 拍, type 拍(打字结束), text}]
+  const ev = (a, b, from, to) => ({ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: to, endTime: toTri(b), linkgroup: 0, start: from, startTime: toTri(a) });
+  const out = []; let last = 0;
+  for (const x of list) {
+    if (x.s > last + 1e-3) out.push(ev(last, x.s, '', ''));   // 句子之间清空
+    out.push(ev(x.s, x.type, Array.from(x.text)[0], x.text));
+    if (x.e > x.type + 1e-3) out.push(ev(x.type, x.e, x.text, x.text));
+    last = x.e;
+  }
+  out.push(ev(last, last + 1, '', ''));
+  return out;
+}
+function pasteLyrics(src) {
+  const r = parseLyrics(src), grid = v => Math.round(v * 8) / 8;
+  let items = r.timed;
+  if (!items.length) {   // 没有时间标签：从当前位置起每句 3 秒
+    const t0 = Math.max(0, S.t + offSec()); items = r.plain.map((text, i) => ({ t: t0 + i * 3, text }));
+  }
+  const beatAt = t => grid(Math.max(0, cache().tm.s2b(t - offSec())));
+  const list = [];
+  items.forEach((x, i) => {
+    if (!x.text) return;   // 空行用来结束上一句
+    const next = items[i + 1], end = Math.min(next ? next.t : x.t + 4, x.t + 8);
+    const s = Math.max(beatAt(x.t), list.length ? list[list.length - 1].e : 0), e = Math.max(s + 0.25, beatAt(end));
+    const n = Array.from(x.text).length, type = Math.max(s + 0.125, Math.min(e, beatAt(x.t + Math.min(n * 0.12, (end - x.t) * 0.5))));
+    list.push({ s, e, type, text: x.text });
+  });
+  if (!list.length) { toast('没有读到歌词内容'); return false; }
+  pushUndo();
+  const ch = S.chart; let L = ch.lines.find(l => l.name === '歌词' && hasText(l));
+  const k = v => [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: v, endTime: [1, 0, 1], linkgroup: 0, start: v, startTime: [0, 0, 1] }];
+  if (!L) { L = defaultLine('歌词', 330); L.extra = { Texture: 'line.png', zOrder: 3, extended: { scaleXEvents: k(1), scaleYEvents: k(1) } }; ch.lines.push(L); }
+  L.extra.extended = Object.assign({}, L.extra.extended, { textEvents: lyricEvents(list) });
+  S.open.textfx = true; S.itab = 'sel'; touch(); selectLine(ch.lines.indexOf(L));
+  toast('已贴入 ' + list.length + ' 句歌词' + (r.timed.length ? '' : '（没有时间标签，从当前位置每句 3 秒）'));
+  return true;
+}
+const decodeLyrics = buf => { try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('gbk').decode(buf); } };
+function lyricsDialog(text) {
+  const box = h('textarea', { rows: 10, placeholder: '在这里长按粘贴歌词。\n带时间的 LRC 格式：[00:12.50]第一句歌词' });
+  box.style.cssText = 'width:100%;box-sizing:border-box'; box.value = text || '';
+  openModal('粘贴歌词', box, [h('button', { onclick: closeModal }, '取消'), h('button', { class: 'prim', onclick: () => { const v = box.value; closeModal(); pasteLyrics(v); } }, '贴到谱面')]);
+}
+async function pasteFromClipboard() {
+  let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { }
+  if (t && t.trim()) pasteLyrics(t); else lyricsDialog('');
+}
+
+/* ===== 自动识别歌词（实验）：Whisper 模型在本机浏览器里跑，音频不上传；首次需联网下载模型 ===== */
+const ASR_WORKER = `
+let pipe = null;
+let fromDisk = false, saveFailed = false;
+const openDb = () => new Promise(done => { try { const q = indexedDB.open('phira-asr-models', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onsuccess = () => done(q.result); q.onerror = () => done(null); } catch (e) { done(null); } });
+const modelStore = {
+  async match(key) {
+    const k = String(key), db = await openDb(); let blob = null;
+    if (db) blob = await new Promise(done => { try { const q = db.transaction('f').objectStore('f').get(k); q.onsuccess = () => done(q.result || null); q.onerror = () => done(null); } catch (e) { done(null); } });
+    let res = blob ? new Response(blob, { headers: { 'content-length': String(blob.size) } }) : undefined;
+    if (!res) try { res = await (await caches.open('transformers-cache')).match(k); } catch (e) { }   // 以前下过、还在浏览器缓存里的
+    if (res && /onnx/.test(k)) fromDisk = true;
+    return res || undefined;
+  },
+  async put(key, response) {
+    try {
+      const blob = await response.blob(), db = await openDb(); if (!db) throw new Error();
+      await new Promise((done, fail) => { const tx = db.transaction('f', 'readwrite'); tx.objectStore('f').put(blob, String(key)); tx.oncomplete = done; tx.onerror = tx.onabort = fail; });
+    } catch (e) { saveFailed = true; }
+  }
+};
+onmessage = async ev => {
+  const audio = ev.data.audio, M = ev.data.model;
+  let step = '加载识别组件'; const tried = [];
+  const brief = e => String(e && e.message || e).slice(0, 160);
+  try {
+    postMessage({ msg: '正在加载识别组件…' });
+    let lib = null;
+    for (const url of ['https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2', 'https://fastly.jsdelivr.net/npm/@huggingface/transformers@3.7.2',
+      'https://unpkg.com/@huggingface/transformers@3.7.2/dist/transformers.min.js']) {
+      try { lib = await import(url); break; } catch (e) { tried.push(url.split('/')[2] + '：' + brief(e)); }
+    }
+    if (!lib) throw new Error('三个下载地址都连不上');
+    const { pipeline, env } = lib;
+    env.allowLocalModels = false;
+    env.useBrowserCache = false; env.useCustomCache = true; env.customCache = modelStore;
+    step = '下载模型';
+    const load = () => pipeline('automatic-speech-recognition', M.id, { dtype: M.dtype, device: M.device,
+      progress_callback: p => {
+        if (p.status !== 'progress' || !p.total) return;
+        files[p.file] = [p.loaded, p.total];
+        let got = 0, all = 0; for (const k in files) { got += files[k][0]; all += files[k][1]; }
+        const mb = v => (v / 1048576).toFixed(1);
+        postMessage({ msg: (fromDisk ? '读取本机已存的模型 ' : '下载模型 ') + mb(got) + ' / ' + mb(all) + ' MB（' + Math.floor(got / all * 100) + '%）', bar: got / all });
+      } });
+    const files = {};
+    for (const host of ['https://hf-mirror.com/', 'https://huggingface.co/']) {
+      env.remoteHost = host;
+      try { pipe = await load(); break; }
+      catch (e) { tried.push(host.split('/')[2] + '：' + brief(e)); for (const k in files) delete files[k]; postMessage({ msg: '换一个下载源…', bar: 0 }); }
+    }
+    if (!pipe) throw new Error('模型没能加载');
+    step = '识别';
+    if (saveFailed) postMessage({ note: '本机空间不足，模型没能保存，下次需要重新下载。' });
+    const sr = 16000, out = [];
+    for (let a = 0; a < audio.length;) {
+      let b = Math.min(audio.length, a + 29 * sr);
+      if (b < audio.length) {   // 在 22–29 秒之间找最安静处切开，避免把字切断
+        let best = b, low = Infinity;
+        for (let p = a + 22 * sr; p + 1600 <= b; p += 800) { let e = 0; for (let i = p; i < p + 1600; i++) e += audio[i] * audio[i]; if (e < low) { low = e; best = p + 800; } }
+        b = best;
+      }
+      postMessage({ msg: '正在识别 ' + Math.round(a / audio.length * 100) + '%', bar: a / audio.length });
+      const r = await pipe(audio.slice(a, b), { language: 'chinese', task: 'transcribe', return_timestamps: true });
+      for (const c of r.chunks || []) { const t = c.timestamp; out.push({ s: a / sr + (t[0] || 0), e: a / sr + (t[1] == null ? (b - a) / sr : t[1]), text: c.text.trim() }); }
+      a = b;
+    }
+    postMessage({ done: out });
+  } catch (e) { postMessage({ error: '卡在“' + step + '”：' + brief(e) + (tried.length ? '\\n' + tried.join('\\n') : '') }); }
+};`;
+function asrToLrc(list) {
+  const seen = {}, lines = [];
+  const tag = t => { const c = Math.round(t * 100), m = Math.floor(c / 6000), sec = (c % 6000) / 100; return '[' + String(m).padStart(2, '0') + ':' + sec.toFixed(2).padStart(5, '0') + ']'; };
+  for (const x of list) {
+    if (!x.text || /字幕|订阅|點贊|点赞|^[\(（\[【♪].*|^[\s。，、.,!?！？…♪]+$/.test(x.text)) continue;   // 静音/伴奏处常见的误识别
+    seen[x.text] = (seen[x.text] || 0) + 1; if (seen[x.text] > 6) continue;
+    lines.push(tag(x.s) + x.text, tag(x.e));
+  }
+  return lines.join('\n');
+}
+/* ===== 跟唱打点：放音乐，唱到哪句点一下，自动对时间，可导出 LRC ===== */
+const lrcTag = t => { const c = Math.max(0, Math.round(t * 100)); return '[' + String(Math.floor(c / 6000)).padStart(2, '0') + ':' + ((c % 6000) / 100).toFixed(2).padStart(5, '0') + ']'; };
+const tapToLrc = marks => marks.map(m => lrcTag(m.t) + m.text).join('\n');
+let tapDraft = '', tapFrom = 0;   // tapFrom：从音乐的第几秒开始打点
+function tapRateRow() {
+  const row = h('div', { class: 'btnrow' });
+  const paint = () => [...row.children].forEach(b => b.classList.toggle('prim', +b.dataset.r === (S.rate || 1)));
+  [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3].forEach(r => {
+    const b = h('button', { onclick: () => { const sel = document.getElementById('tRate'); if (sel) { sel.value = String(r); sel.dispatchEvent(new Event('change')); } else S.rate = r; paint(); } }, r + '×');
+    b.dataset.r = r; row.append(b);
+  });
+  paint(); return row;
+}
+function tapSetup() {
+  if (!S.music) { toast('请先导入音乐'); return; }
+  const box = h('textarea', { rows: 10, placeholder: '把歌词粘贴在这里，一行一句' }); box.style.cssText = 'width:100%;box-sizing:border-box'; box.value = tapDraft;
+  box.addEventListener('input', () => { tapDraft = box.value; });
+  const dur = (S.music.buffer && S.music.buffer.duration) || S.music.dur || Math.max(0, songEnd() + offSec());
+  if (tapFrom > dur) tapFrom = 0;
+  const bar = h('input', { type: 'range', min: 0, max: dur, step: 0.1 }), label = h('p', null, '');
+  bar.style.cssText = 'width:100%;height:32px'; bar.value = tapFrom;
+  const mmss = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(1).padStart(4, '0');
+  const show = () => { label.textContent = '第一句从这里开始找：' + mmss(tapFrom) + ' / ' + mmss(dur); };
+  bar.addEventListener('input', () => { tapFrom = +bar.value; show(); seek(tapFrom - offSec()); });
+  const listen = h('button', { onclick: () => { if (S.playing) pause(); else { seek(tapFrom - offSec()); play(); } } }, '试听 / 停止');
+  show(); pause(); seek(tapFrom - offSec());
+  openModal('跟唱打点 · 准备歌词', [h('p', { class: 'hint' }, '拖进度条到第一句开唱前一两秒，可以先试听。点“开始”后从这里播放，每唱到一句的第一个字就点一下大按钮。'), box, label, bar, listen, tapRateRow()],
+    [h('button', { onclick: closeModal }, '取消'), h('button', { class: 'prim', onclick: () => {
+      tapDraft = box.value;
+      const lines = tapDraft.split(/\r?\n/).map(x => x.replace(/\[[^\]]*\]/g, '').trim()).filter(Boolean);
+      if (!lines.length) { toast('先粘贴歌词'); return; }
+      modalOnClose = null; closeModal(); tapRun(lines);
+    } }, '开始')], true);
+  modalOnClose = () => pause();
+}
+function tapRun(lines) {
+  const marks = []; let i = 0;
+  const cur = h('p', null, ''), next = h('p', { class: 'hint' }, ''), info = h('p', { class: 'hint' }, '');
+  cur.style.cssText = 'font-size:22px;text-align:center;margin:8px 0'; next.style.textAlign = 'center';
+  const big = h('button', { class: 'prim' }, '唱到这句了，点一下');
+  big.style.cssText = 'width:100%;height:120px;font-size:20px;touch-action:manipulation';
+  const show = () => { cur.textContent = lines[i] || ''; next.textContent = i + 1 < lines.length ? '下一句：' + lines[i + 1] : '（最后一句）'; info.textContent = i + ' / ' + lines.length + ' 句'; };
+  const now = () => S.t + offSec() - 0.15 * (S.rate || 1);   // 扣掉手的反应时间
+  const finish = () => { pause(); modalOnClose = null; tapDone(lines, marks); };
+  big.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (!S.playing) { play(); return; }
+    marks.push({ t: Math.max(0, now()), text: lines[i], line: true }); i++;
+    if (i >= lines.length) finish(); else show();
+  });
+  openModal('跟唱打点', [cur, next, big, info, tapRateRow(), h('div', { class: 'btnrow' },
+    h('button', { onclick: () => { const last = marks.pop(); if (!last) return; if (last.line) i--; show(); seek(Math.max(0, last.t - offSec() - 3)); if (!S.playing) play(); } }, '撤回上一下'),
+    h('button', { onclick: () => { if (S.playing && marks.length) marks.push({ t: now(), text: '' }); } }, '这里是间奏'),
+    h('button', { onclick: () => { if (S.playing) pause(); else play(); } }, '暂停 / 继续'))],
+    [h('button', { onclick: closeModal }, '取消'), h('button', { onclick: () => { if (marks.length) finish(); else toast('还没打点'); } }, '提前结束')], true);
+  modalOnClose = () => pause();
+  show(); pause(); seek(tapFrom - offSec()); play();
+}
+function tapDone(lines, marks) {
+  const lrc = tapToLrc(marks), n = marks.filter(m => m.line).length;
+  openModal('打点完成', h('p', null, '已对好 ' + n + ' / ' + lines.length + ' 句。'), [
+    h('button', { onclick: () => { closeModal(); tapRun(lines); } }, '重新打点'),
+    h('button', { onclick: () => { const u = URL.createObjectURL(new Blob([lrc], { type: 'text/plain' })), a = h('a', { href: u, download: safeName(S.chart.meta.name) + '.lrc' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); } }, '保存 LRC'),
+    h('button', { class: 'prim', onclick: () => { closeModal(); pasteLyrics(lrc); } }, '贴到谱面'),
+    h('button', { onclick: closeModal }, '关闭')], true);
+}
+
+const ASR_MODELS = [
+  { id: 'onnx-community/whisper-large-v3-turbo', name: '最好 large-v3-turbo（约 760 MB，需要 WebGPU）', device: 'webgpu', dtype: { encoder_model: 'q4', decoder_model_merged: 'q4' } },
+  { id: 'onnx-community/whisper-small', name: '较好 small（约 250 MB）', device: 'wasm', dtype: 'q8' },
+  { id: 'onnx-community/whisper-base', name: '快速 base（体积最小，错字多）', device: 'wasm', dtype: 'q8' }
+];
+function recognizeLyrics() {
+  const m = S.music;
+  if (!m || !m.buffer) { toast(m ? '音乐还在解码，稍等几秒再试' : '请先导入音乐'); return; }
+  openModal('选择识别模型', [h('p', { class: 'hint' }, '模型越大越准，下载和识别也越久。手机 / iPad 内存不够时页面可能闪退，闪退就换小一档。建议用 Wi-Fi。'),
+    ...ASR_MODELS.map(M => h('button', { onclick: () => {
+      if (M.device === 'webgpu' && !navigator.gpu) { toast('这个浏览器不支持 WebGPU，请选 small'); return; }
+      closeModal(); runRecognize(M);
+    } }, M.name))], [h('button', { onclick: closeModal }, '取消')]);
+}
+async function runRecognize(model) {
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }   // 请求系统别清掉已下载的模型
+  const m = S.music;
+  if (!m || !m.buffer) { toast(m ? '音乐还在解码，稍等几秒再试' : '请先导入音乐'); return; }
+  const status = h('p', null, '准备音频…'), bar = h('progress', { max: 1, value: 0 });
+  bar.style.cssText = 'width:100%;height:10px';
+  let worker = null, cancelled = false, url = '';
+  const stop = () => { cancelled = true; if (worker) worker.terminate(); if (url) URL.revokeObjectURL(url); };
+  openModal('自动识别歌词', [status, bar, h('p', { class: 'hint' }, '首次使用要联网下载模型，识别在本机进行，可能要几分钟。请保持页面打开。')], [h('button', { onclick: () => { stop(); closeModal(); } }, '取消')], true);
+  modalOnClose = stop;
+  try {
+    const off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, Math.ceil(m.buffer.duration * 16000), 16000);
+    const src = off.createBufferSource(); src.buffer = m.buffer; src.connect(off.destination); src.start();
+    const audio = (await off.startRendering()).getChannelData(0).slice();
+    if (cancelled) return;
+    url = URL.createObjectURL(new Blob([ASR_WORKER], { type: 'text/javascript' }));
+    worker = new Worker(url, { type: 'module' });
+    const fail = text => {
+      const info = text + '\n打开方式：' + location.protocol + ' · 模型：' + model.id.split('/')[1];
+      status.style.cssText = 'white-space:pre-wrap;word-break:break-all;user-select:text;-webkit-user-select:text'; status.textContent = '识别失败\n' + info; bar.style.display = 'none';
+      if (!status.nextElementSibling || status.nextElementSibling.tagName !== 'BUTTON') status.after(h('button', { onclick: () => { try { navigator.clipboard.writeText(info).then(() => toast('已复制'), () => toast('复制失败，请截图')); } catch (e) { toast('复制失败，请截图'); } } }, '复制错误信息'));
+    };
+    worker.onerror = e => fail('识别组件启动失败：' + (e && e.message || '这个打开方式或浏览器不支持'));
+    worker.onmessage = ev => {
+      const d = ev.data;
+      if (d.note) toast(d.note);
+      else if (d.msg) { status.textContent = d.msg; if (d.bar != null) bar.value = d.bar; else bar.removeAttribute('value'); }
+      else if (d.error) fail(d.error);
+      else if (d.done) {
+        const lrc = asrToLrc(d.done); modalOnClose = null; stop(); closeModal();
+        if (lrc) lyricsDialog(lrc); else toast('没有识别到歌词');
+      }
+    };
+    worker.postMessage({ audio, model }, [audio.buffer]);
+  } catch (e) { status.textContent = '识别失败（' + location.protocol + '）：' + (e && e.message || e); }
+}
+
 function secFx() {
   const ch = S.chart; ch.fx = ch.fx || []; const f = ch.fx[S.selFx];
   const chips = h('div', { class: 'chips' }); ch.fx.forEach((q, i) => chips.append(h('button', { class: 'chip' + (i === S.selFx ? ' on' : ''), onclick: () => { S.selFx = i; renderInsp(); } }, '#' + i + ' ' + q.name)));
@@ -2853,7 +3145,11 @@ function secFx() {
     L.layers[0].moveY = [mkEv(0, 1, 0, 0)];
     L.extra = { Texture: 'line.png', zOrder: 2, extended: { textEvents: [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: txt, endTime: toTri(b + 4), linkgroup: 0, start: txt.slice(0, 1), startTime: toTri(b) }], scaleXEvents: constEv(1), scaleYEvents: constEv(1) } };
     ch.lines.push(L); S.open.textfx = true; S.itab = 'sel'; touch(); selectLine(ch.lines.length - 1); toast('已新增文字线，可在预览画面里点选拖动'); } }, '新增文字线…');
-  const body = [h('p', { class: 'hint' }, '「新增插图/特效」生成和小花同类的图片特效线（可多张）：预览点选拖动、拖角调大小，音轨顶部图片小点条拖动移时间/拖两端拉长短。「新增文字线」和字幕同类。固定图片是旧式全程显示，预览拖角调大小。'), chips, h('div', { class: 'btnrow' }, addLine, add, addText, f ? h('button', { class: 'danger', onclick: () => { pushUndo(); ch.fx.splice(S.selFx, 1); S.selFx = Math.min(S.selFx, ch.fx.length - 1); touch(); renderInsp(); } }, '删除') : null)];
+  const body = [h('p', { class: 'hint' }, '「新增插图/特效」生成和小花同类的图片特效线（可多张）：预览点选拖动、拖角调大小，音轨顶部图片小点条拖动移时间/拖两端拉长短。「新增文字线」和字幕同类。固定图片是旧式全程显示，预览拖角调大小。'), chips,
+    h('div', { class: 'btnrow' }, h('button', { class: 'prim', onclick: tapSetup }, '跟唱打点对时间'), h('button', { onclick: recognizeLyrics }, '自动识别歌词（实验）'), h('button', { onclick: pasteFromClipboard }, '一键粘贴歌词'),
+      h('button', { onclick: () => pickFile('.lrc,.txt,text/plain', async f => pasteLyrics(decodeLyrics(await f.arrayBuffer()))) }, '导入歌词文件…'),
+      h('button', { onclick: () => lyricsDialog('') }, '手动输入…')),
+    h('div', { class: 'btnrow' }, addLine, add, addText, f ? h('button', { class: 'danger', onclick: () => { pushUndo(); ch.fx.splice(S.selFx, 1); S.selFx = Math.min(S.selFx, ch.fx.length - 1); touch(); renderInsp(); } }, '删除') : null)];
   if (f) {
     const up = (k, lo, hi) => v => { pushUndo(); f[k] = clamp(v, lo, hi); touch(); };
     body.push(h('img', { src: LTEX[f.name] ? LTEX[f.name].url : '', style: 'height:40px;max-width:100%;object-fit:contain;border-radius:4px;background:#222' }),
@@ -3523,7 +3819,8 @@ function frameBody(now) {
     if (S.t > songEnd() - 1.99 && S.t > cache().noteEnd + 1.5 && (!m || (P.mode === 'el' ? (P.audioReady && (m.el.paused || m.el.ended)) : (S.t + offSec() > (m.buffer ? m.buffer.duration : (isFinite(m.el.duration) ? m.el.duration : 0)))))) pause();
     if (S.follow) ensureVisible();
   }
-  const sk = $('#tSeek'); if (document.activeElement !== sk) sk.value = Math.round(clamp(S.t, 0, songEnd()) * 1000);
+  const sk = $('#tSeek'), skMax = Math.round(songEnd() * 1000); if (+sk.max !== skMax) sk.max = skMax;
+  if (document.activeElement !== sk || +sk.value > skMax) sk.value = Math.round(clamp(S.t, 0, songEnd()) * 1000);
   $('#tTime').textContent = fmtTime(S.t); $('#tBeat').textContent = '第 ' + curBeat().toFixed(2) + ' 拍';
   const ts = $('#tlScroll'); if (document.activeElement !== ts) { const mx = Math.max(32, Math.ceil(cache().tm.s2b(cache().noteEnd)) + 16); if (+ts.max !== mx) ts.max = mx; ts.value = S.viewBeat; }
   try { drawStage(); } catch (e) { frameErr(e); } try { drawTL(); } catch (e) { frameErr(e); }
@@ -3995,15 +4292,56 @@ button:active:not(:disabled){transform:translateY(1px)}
 })();
 
 /* ===== 账号版桥接：供账号 UI 存取当前谱面（复用现有 snapshot/applyChart） ===== */
+/* 云端保存时把曲绘、贴图、特效等素材一起打进谱面数据（音乐不传） */
+const ASSET_MAX = 12 * 1024 * 1024;
+const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+const b64ToBlob = (t, type) => { const bin = atob(t), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: type || '' }); };
+async function collectCloudAssets() {
+  const out = { v: 1, image: null, tex: [], files: [], info: S.pkgInfoRaw || '' }, skipped = [];
+  let size = 0;
+  const add = async (label, blob) => {
+    const n = Math.ceil(blob.size * 4 / 3);
+    if (size + n > ASSET_MAX) { skipped.push(label); return null; }
+    size += n; return blobToB64(blob);
+  };
+  for (const k in LTEX) { const d = await add(k, LTEX[k].blob); if (d != null) out.tex.push([k, d]); }
+  if (S.pkgZip && S.pkgExtra) for (const n of S.pkgExtra) {
+    if (LTEX[n] || /\.(mp3|ogg|wav|flac|m4a|aac|mp4|webm|mov)$/i.test(n)) { if (!LTEX[n]) skipped.push(n); continue; }
+    const f = S.pkgZip.file(n); if (!f) continue;
+    const d = await add(n, await f.async('blob')); if (d != null) out.files.push([n, d]);
+  }
+  if (S.image) { const d = await add(S.image.name, S.image.blob); if (d != null) out.image = { name: S.image.name, data: d }; }
+  const any = out.image || out.tex.length || out.files.length;
+  return { assets: any ? out : null, skipped };
+}
+async function restoreCloudAssets(a) {
+  const gen = S.resGen || 0, stale = () => (S.resGen || 0) !== gen;
+  try {
+    if (a.files && a.files.length) {
+      await ensureZip(); if (stale()) return;
+      const w = new JSZip();
+      for (const [n, d] of a.files) w.file(n, b64ToBlob(d));
+      const blob = await w.generateAsync({ type: 'blob' }), zip = await JSZip.loadAsync(blob); if (stale()) return;
+      S.pkgFile = blob; S.pkgZip = zip; S.pkgExtra = a.files.map(x => x[0]); S.pkgInfoRaw = a.info || '';
+      await loadPkgFonts(zip, S.pkgExtra);
+    }
+    for (const [n, d] of a.tex || []) { if (stale()) return; try { await addLineTex(n, b64ToBlob(d)); } catch (e) { } }
+    if (!stale() && a.image) setImage(new File([b64ToBlob(a.image.data)], a.image.name));
+    if (!stale()) { S.C = null; renderInsp(); scheduleSave(); }
+  } catch (e) { console.error(e); toast('云端素材恢复失败：' + (e && e.message || e)); }
+}
 window.__phiraEditorBridge = {
+  getAssets: collectCloudAssets,
   getChartName: function () { return (S.chart && S.chart.meta && S.chart.meta.name) || '未命名谱面'; },
   getChartData: function () { return JSON.parse(snapshot()); },
   openChartData: function (data, name) {
     if (!data || !Array.isArray(data.lines) || !data.lines.length || !data.meta || !Array.isArray(data.bpm))
       throw new Error('谱面数据不完整，无法打开。');
     var ch = JSON.parse(JSON.stringify(data));
+    var assets = ch.__assets; delete ch.__assets;
     if (name) ch.meta.name = name;
-    applyChart({ chart: ch, fmt: 'rpe' }, null, '已打开「' + (name || ch.meta.name || '未命名谱面') + '」（云端谱不含音乐/曲绘，已清空旧资源）');
+    applyChart({ chart: ch, fmt: 'rpe' }, null, '已打开「' + (name || ch.meta.name || '未命名谱面') + '」（云端不含音乐，请重新导入音乐' + (assets ? '' : '；这份存档没有图片/特效') + '）');
+    if (assets) restoreCloudAssets(assets);
   }
 };
 </script>
@@ -4708,9 +5046,15 @@ window.__phiraEditorBridge = {
     var id = (!asNew && savedRef && savedRef.username === u.username) ? savedRef.id : undefined;
     var data;
     try { data = bridge.getChartData(); } catch (e) { state.err = '读取当前谱面失败：' + errText(e); render(); return; }
-    window.PhiraAuth.saveChart({ id: id, name: name, data: data }).then(function (rec) {
+    var skipped = [];
+    state.ok = '正在打包图片和特效…'; state.err = ''; render();
+    bridge.getAssets().then(function (r) {
+      if (r.assets) data.__assets = r.assets;
+      skipped = r.skipped;
+      return window.PhiraAuth.saveChart({ id: id, name: name, data: data });
+    }).then(function (rec) {
       savedRef = { username: u.username, id: rec.id };
-      state.ok = '已保存「' + rec.name + '」到账号「' + u.nickname + '」。';
+      state.ok = '已保存「' + rec.name + '」到账号「' + u.nickname + '」。' + (skipped.length ? '以下文件太大或不支持，没有上传：' + skipped.join('、') : '');
       state.err = ''; state.vals.chartName = rec.name;
       loadCharts(); render();
     }).catch(function (e) { state.err = errText(e); state.ok = ''; render(); });
@@ -4840,6 +5184,72 @@ window.__phiraEditorBridge = {
   }
 
   /* ---------- 本地音频分析：鼓点 onset / 段落能量 / BPM ---------- */
+  /* ---------- 人声吐字检测 ----------
+     取声场居中(人声通常在中间)、180–3500Hz、持续有音高的部分(中值滤波去掉鼓的瞬态)，
+     在其中找“新的字冒出来”的时刻。无法区分人声和居中的主旋律乐器。 */
+  function vocalFFT(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+      for (let i = 0; i < n; i += len) for (let k = 0, cr = 1, ci = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2, xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+  const median = a => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
+  async function detectVocal(chs, sr, onProg, token) {
+    const N = sr > 60000 ? 4096 : 2048, hop = Math.round(sr * 0.01), nf = Math.max(0, Math.floor((chs[0].length - N) / hop));
+    const lo = Math.ceil(180 * N / sr), hi = Math.floor(3500 * N / sr), nk = hi - lo + 1;
+    const L = chs[0], R = chs[1] || chs[0], V = [];
+    const mr = new Float64Array(N), mi = new Float64Array(N), sre = new Float64Array(N), sim = new Float64Array(N);
+    const hann = new Float32Array(N); for (let i = 0; i < N; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    for (let f = 0; f < nf; f++) {
+      const o = f * hop;
+      for (let i = 0; i < N; i++) { mr[i] = (L[o + i] + R[o + i]) / 2 * hann[i]; sre[i] = (L[o + i] - R[o + i]) / 2 * hann[i]; mi[i] = sim[i] = 0; }
+      vocalFFT(mr, mi); vocalFFT(sre, sim);
+      const v = new Float32Array(nk);
+      for (let k = 0; k < nk; k++) v[k] = Math.max(0, Math.hypot(mr[k + lo], mi[k + lo]) - Math.hypot(sre[k + lo], sim[k + lo]));
+      V.push(v);
+      if (f % 300 === 299) { if (token && token.cancelled) throw cancelledError(); if (onProg) onProg(f / nf * 0.6, '分析音乐 · 听人声'); await yieldUI(); }
+    }
+    // 按四分之一音分带
+    const bandOf = []; let nb = 0;
+    for (let k = 0; k < nk; k++) { const b = Math.floor(24 * Math.log2((k + lo) / lo)); if (!bandOf.length || b !== bandOf[k - 1].raw) nb++; bandOf.push({ raw: b, i: nb - 1 }); }
+    const flux = new Float32Array(nf), level = new Float32Array(nf), tone = new Float32Array(nf), bands = [];
+    for (let f = 0; f < nf; f++) {
+      const band = new Float32Array(nb); let sum = 0, all = 0, logs = 0;
+      for (let k = 0; k < nk; k++) {
+        const t = [], q = [];
+        for (let d = -4; d <= 4; d++) t.push(V[Math.min(nf - 1, Math.max(0, f + d))][k]);
+        for (let d = -8; d <= 8; d++) q.push(V[f][Math.min(nk - 1, Math.max(0, k + d))]);
+        const h = median(t), p = median(q), x = V[f][k] * (h * h / (h * h + p * p + 1e-12));
+        band[bandOf[k].i] += x; sum += x; all += V[f][k]; logs += Math.log(x + 1e-6);
+      }
+      for (let b = 0; b < nb; b++) band[b] = Math.log10(1 + band[b]);
+      bands.push(band); level[f] = sum;
+      tone[f] = sum > 0 ? Math.exp(logs / nk) / (sum / nk) : 1;   // 谱平坦度：越小越像有音高
+      if (f >= 3) { const p = bands[f - 3]; let s = 0; for (let b = 0; b < nb; b++) s += Math.max(0, band[b] - Math.max(p[Math.max(0, b - 1)], p[b], p[Math.min(nb - 1, b + 1)])); flux[f] = s; bands[f - 3] = null; }
+      if (f % 300 === 299) { if (token && token.cancelled) throw cancelledError(); if (onProg) onProg(0.6 + f / nf * 0.4, '分析音乐 · 听人声'); await yieldUI(); }
+    }
+    const loud = Array.from(level).sort((a, b) => a - b)[Math.floor(nf * 0.9)] || 0;
+    const pre = new Float64Array(nf + 1); for (let i = 0; i < nf; i++) pre[i + 1] = pre[i] + flux[i];
+    const mean = nf ? pre[nf] / nf : 0, out = []; let last = -1e9;
+    for (let f = 4; f < nf - 8; f++) {
+      const a = Math.max(0, f - 20), b = Math.min(nf, f + 21), thr = (pre[b] - pre[a]) / (b - a) * 1.2 + mean * 0.4;
+      if (flux[f] <= thr || f - last < 9) continue;
+      let mx = true; for (let j = f - 4; j <= f + 4; j++) if (flux[j] > flux[f]) { mx = false; break; }
+      if (!mx) continue;
+      const c = f + 5;   // 字头之后应当有持续的、有音高的声音
+      if (level[c] < loud * 0.2 || tone[c] > 0.3) continue;
+      last = f;
+      out.push({ t: (f * hop + N / 2) / sr, s: flux[f] / thr });
+    }
+    return out;
+  }
+
   async function analyzeAudio(buffer, onProg, token) {
     // 频段分析：低频(鼓/贝斯) / 中频(人声·旋律) / 高频(踩镲·齿音) 分开采音，合并去重。
     // 单频段被掩盖的音（如人声下方的踩镲、鼓点间隙的旋律音）在各自频段仍能检出。
@@ -4914,6 +5324,15 @@ window.__phiraEditorBridge = {
       onsets.push({ t: r.t, s: r.s, band: r.band, bands: 1 << r.band, f: r.f, _bs: r.s,
         kick: r.drum === 'kick', snare: r.drum === 'snare', drumS: r.drumS || 0 });
     }
+    // 人声字头：和已有采音重合的打标记，没有的单独补一个
+    for (const v of await detectVocal(chs, sr, onProg, token)) {
+      const t = Math.max(0, v.t - 0.022);
+      let near = null;
+      for (const o of onsets) if (Math.abs(o.t - t) <= 0.05 && (!near || Math.abs(o.t - t) < Math.abs(near.t - t))) near = o;
+      if (near) near.voice = true;
+      else onsets.push({ t, s: 1.2, band: 1, bands: 2, f: Math.min(nf - 1, Math.round(t * sr / hop)), _bs: 1.2, kick: false, snare: false, drumS: 0, voice: true, vonly: true });
+    }
+    onsets.sort((x, y) => x.t - y.t);
     const sf = Math.round(0.4 * fps);
     for (const o of onsets) {
       const f = o.f; let se = 0, sn = 0;
@@ -4960,7 +5379,7 @@ window.__phiraEditorBridge = {
   function estimateBPM(onsets) {
     if (onsets.length < 8) return { bpm: 120, offset: 0 };
     let best = { bpm: 120, score: -1, offset: 0 };
-    const strong = onsets.filter(o => o.s >= 1.15);
+    const strong = onsets.filter(o => o.s >= 1.15 && !o.vonly);
     const pool = strong.length >= 8 ? strong : onsets;
     for (let k = 1200; k <= 4400; k++) {   // 60–220，步长 0.05
       const bpm = k * 0.05, spb = 60 / bpm, buckets = new Float32Array(36);
@@ -5050,12 +5469,15 @@ window.__phiraEditorBridge = {
       return { n, conf: r.conf };
     };
     const onsetFine = new Map();
-    for (const o of an.onsets || []) {
+    for (let o of an.onsets || []) {
+      if (opt.vocal === false) { if (o.vonly) continue; o = Object.assign({}, o, { voice: false }); }
+      else if (o.voice) o = Object.assign({}, o, { s: Math.max(o.s, 1.6) });
       const b = beatOf(o.t); if (b < -0.5 || b > totalBeats) continue;
       const g = Math.max(0, Math.round(b / 0.125) * 0.125);
       const pn = pitchNorm(o);
       const cur = onsetFine.get(g);
-      if (!cur) onsetFine.set(g, { s: o.s, sus: o.sus || 0, high: o.high || 0, mid: o.mid || 0, low: o.low || 0, bands: o.bands || 0, kick: !!o.kick, snare: !!o.snare, drumS: o.drumS || 0, pitchN: pn ? pn.n : null, pitchConf: pn ? pn.conf : 0 });
+      if (cur && o.voice) cur.voice = true;
+      if (!cur) onsetFine.set(g, { voice: !!o.voice, s: o.s, sus: o.sus || 0, high: o.high || 0, mid: o.mid || 0, low: o.low || 0, bands: o.bands || 0, kick: !!o.kick, snare: !!o.snare, drumS: o.drumS || 0, pitchN: pn ? pn.n : null, pitchConf: pn ? pn.conf : 0 });
       else { cur.bands |= (o.bands || 0); cur.kick = cur.kick || !!o.kick; cur.snare = cur.snare || !!o.snare; cur.drumS = Math.max(cur.drumS || 0, o.drumS || 0); if (o.s > cur.s) { cur.s = o.s; cur.sus = o.sus || 0; cur.high = o.high || 0; cur.mid = o.mid || 0; cur.low = o.low || 0; if (pn) { cur.pitchN = pn.n; cur.pitchConf = pn.conf; } } }
     }
     const onsetAt = onsetFine;
@@ -5334,6 +5756,19 @@ window.__phiraEditorBridge = {
     }
     // 听到的鼓点不够要求的键数时按节拍网格补足：先补弱鼓点，再补半拍、四分之一拍，最后叠双押；强段优先
     const slack = Math.min(200, Math.round(target * 0.15));   // 键数允许的偏差
+    // 人声的每个字都要有键（总键数最多比目标多 200）
+    {
+      const gap = 0.1 / (60 / clampN(+opt.bpm || 120, 40, 300));   // 0.1 秒换算成拍
+      let room = target + 200 - groups.reduce((n, g) => n + g.size, 0);
+      const beats = groups.map(g => g.beat);
+      for (const [b, o] of [...onsetFine].filter(e => e[1].voice).sort((x, y) => y[1].s - x[1].s)) {
+        if (room <= 0) break;
+        if (b >= totalBeats || beats.some(x => Math.abs(x - b) < gap)) continue;
+        const i = Math.min(bars - 1, Math.floor(b / 4));
+        groups.push({ beat: b, size: 1, s: o.s, sus: o.sus || 0, climax: isClimax(i), low: isLow(i), energy: barEnergy[i], kick: !!o.kick, snare: !!o.snare, pitchN: o.pitchN, pitchConf: o.pitchConf || 0 });
+        beats.push(b); room--;
+      }
+    }
     let need = target - groups.reduce((n, g) => n + g.size, 0);
     if (need > 0) {
       const taken = new Set(groups.map(g => Math.round(g.beat * 8)));
@@ -7394,7 +7829,10 @@ await checkpoint(opt, 0.50, '排键 · 分配音符类型');
     const bpmIn = inNum(opt.bpm, v => { opt.bpm = clampN(v, 40, 300); updStats(); }, { step: 0.5, min: 40, max: 300 }); bpmIn.id = 'autoBpm';
     const offIn = inNum(opt.offset, v => { opt.offset = v; }, { step: 1 }); offIn.id = 'autoOff';
     function render() {
+      const vocalBox = h('input', { type: 'checkbox' }); vocalBox.checked = opt.vocal !== false;
+      vocalBox.addEventListener('change', () => { opt.vocal = vocalBox.checked; });
       body.replaceChildren(
+        h('label', { class: 'chk' }, vocalBox, ' 人声每个字加键'),
         h('div', { class: 'btnrow' }, importBtn,
           h('button', { disabled: !(S.music && S.music.buffer), onclick: analyze },
             cache.an && cache.music === S.music ? '重新分析音乐' : '分析音乐')),
