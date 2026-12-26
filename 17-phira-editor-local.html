@@ -1295,17 +1295,38 @@ function songEnd() { const C = cache(); let e = C.noteEnd; { const m = S.music; 
 let _olat = 0;
 const latency = () => clamp((S.latMs || 0) / 1000 + _olat, -0.5, 1.2);
 function stopSrc() { if (P.wa) { try { P.wa.src.stop(); } catch (e) { } P.wa = null; } }
+
+/* 变速不变调：WSOLA 式重叠相加把整首歌拉伸/压缩成新缓冲缓存，播放走 WebAudio 不卡顿 */
+function stretchedBuffer(m, rate) {
+  m._stretch = m._stretch || {};
+  if (m._stretch[rate]) return m._stretch[rate];
+  const buf = m.buffer, sr = buf.sampleRate, ch = Math.min(2, buf.numberOfChannels);
+  const N = 4096, Hs = 1024, Ha = Hs * rate;
+  const inLen = buf.length, outLen = Math.floor(inLen / rate) + N;
+  const out = AC.createBuffer(ch, outLen, sr);
+  const win = new Float32Array(N);
+  for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+  for (let c = 0; c < ch; c++) {
+    const inp = buf.getChannelData(c), outp = out.getChannelData(c), norm = new Float32Array(outLen);
+    for (let o = 0, a = 0; o + N < outLen && a + N < inLen; o += Hs, a += Ha) {
+      const ai = Math.floor(a);
+      for (let i = 0; i < N; i++) { const w = win[i]; outp[o + i] += inp[ai + i] * w; norm[o + i] += w; }
+    }
+    for (let i = 0; i < outLen; i++) if (norm[i] > 0.001) outp[i] /= norm[i];
+  }
+  m._stretch[rate] = out; return out;
+}
 function startAudioAt(t) {
   const m = S.music; stopSrc(); if (m) m.el.pause();
   _olat = (AC && AC.outputLatency) || 0;   // 播放期间固定，避免 Safari 上延迟值抖动导致指针来回跳
   P.hitUpTo = t + latency(); P.audioReady = false; P.audioStart = performance.now(); P.dead = false; P.mode = ''; P.t0 = t; P.jumps = [];
   if (!m) return;
   const at = t + offSec();
-  if (m.buffer && AC && !P.forceEl) {            // 首选：WebAudio 缓冲播放，以音频硬件时钟为准
+  if (m.buffer && AC && !P.forceEl) {            // WebAudio 缓冲播放；变速用拉伸缓冲保持音高
     const go = () => {
-      stopSrc(); const src = AC.createBufferSource(); src.buffer = m.buffer; src.playbackRate.value = S.rate; src.connect(AC.destination);
+      stopSrc(); const src = AC.createBufferSource(); src.buffer = S.rate === 1 ? m.buffer : stretchedBuffer(m, S.rate); src.playbackRate.value = 1; src.connect(AC.destination);
       const when = AC.currentTime + 0.05;
-      try { if (at < m.buffer.duration) { if (at >= 0) src.start(when, at); else src.start(when - at / S.rate, 0); } } catch (e) { P.dead = true; return; }
+      try { if (at < m.buffer.duration) { if (at >= 0) src.start(when, at / S.rate); else src.start(when - at / S.rate, 0); } } catch (e) { P.dead = true; return; }
       P.wa = { src, when, at }; P.mode = 'wa'; P.audioReady = true; P.hitUpTo = t + latency();
     };
     if (AC.state === 'running') go();
@@ -1313,7 +1334,7 @@ function startAudioAt(t) {
     return;
   }
   if (at >= 0) {                                    // 备用：<audio> 元素（变速时保持音高）
-    P.mode = 'el'; m.el.playbackRate = S.rate;
+    P.mode = 'el'; try { m.el.preservesPitch = true; m.el.webkitPreservesPitch = true; } catch (e) { } m.el.playbackRate = S.rate;
     try { m.el.currentTime = at; const pr = m.el.play(); if (pr && pr.catch) pr.catch(() => { unlockAudio().then(() => { if (!S.playing || P.mode !== 'el') return; const p2 = m.el.play(); if (p2 && p2.catch) p2.catch(() => { S.playing = false; P.mode = ''; P.forceEl = false; updPlayBtn(); try { toast('播放被系统拦截，再点一次播放'); } catch (e) { } }); }); }); } catch (e) { P.dead = true; }
   } else P.mode = 'el-pre';
 }
