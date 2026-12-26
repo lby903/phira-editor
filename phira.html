@@ -1,1121 +1,241 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="color-scheme" content="light" />
-<link rel="icon" href="data:," />
-<title>Phira 谱面编辑器 — 制谱，从未如此简单</title>
-<link rel="preconnect" href="https://fonts.loli.net" crossorigin />
-<link rel="stylesheet" href="https://fonts.loli.net/css2?family=IBM+Plex+Mono:wght@300;400;500&family=Noto+Sans+SC:wght@300;400;500;600&display=swap" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phira 谱面编辑器 — 在浏览器里，写 Phigros 谱。</title>
+<meta name="description" content="不用安装，打开链接就能写 Phigros 谱。自动制谱、图片文字特效、纯净模式与云端账号，导出 .pez，Phira 直接导入。">
+<link rel="preconnect" href="https://fonts.loli.net">
+<link href="https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@400;600;900&family=Noto+Sans+SC:wght@300;400;500&family=IBM+Plex+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
-:root{
-  --bg:#ffffff; --bg2:#fafafa; --ink:#141414; --ink2:#5c5c5c; --ink3:#9a9a9a;
-  --line:#e8e8e8; --red:#e5484d; --blue:#3d7bff; --pink:#f65e8a; --yellow:#f5c518;
-  --dark:#0c0f16; --dark2:#141926;
-  --ease:cubic-bezier(.22,1,.36,1);
-}
-*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#171210;--bg2:#1f1813;--ink:#f3ead9;--ink2:#b8a98f;--ink3:#7d6f5c;--red:#e4572e;--red2:#ff6b3d;--line:rgba(243,234,217,.14);--ease:cubic-bezier(.22,1,.36,1)}
+*{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
-html,body{overflow-x:hidden;overflow-x:clip}
-body{
-  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
-  font-weight:300;color:var(--ink);background:var(--bg);
-  -webkit-font-smoothing:antialiased;line-height:1.7;
-  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
-}
+body{background:var(--bg);color:var(--ink);font-family:"Noto Sans SC",sans-serif;font-weight:300;overflow-x:clip;line-height:1.7}
 ::selection{background:var(--red);color:#fff}
 a{color:inherit;text-decoration:none}
-button{font-family:inherit;cursor:pointer;min-height:36px}
-.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
-h1,h2,h3{font-weight:500;line-height:1.18;letter-spacing:.01em}
-.eyebrow{font-size:12px;letter-spacing:.34em;font-weight:400;color:var(--ink2);display:flex;align-items:center;gap:14px;text-transform:uppercase}
-.eyebrow::before{content:"";width:36px;height:1px;background:var(--red);flex:none}
-.sec{padding:110px 0}
-.sec h2{font-size:clamp(32px,4.6vw,52px);margin:18px 0 14px}
-.sec .lead{color:var(--ink2);font-size:16px;max-width:640px;font-weight:300}
-.rv{opacity:1;transform:translateY(30px);transition:transform .9s var(--ease)}
-.rv.in{transform:none}
-.rv.d1{transition-delay:.08s}.rv.d2{transition-delay:.16s}.rv.d3{transition-delay:.24s}
-
-/* scroll progress judgment line */
-#progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--red);z-index:90}
-#progressDot{position:fixed;top:-3px;left:0;width:8px;height:8px;border-radius:50%;background:var(--red);z-index:91;transform:translateX(-4px)}
-
+button{font-family:inherit;cursor:pointer}
+html[lang="en"] body{font-family:"IBM Plex Mono","Noto Sans SC",monospace}
 /* nav */
-nav{position:fixed;top:0;left:0;right:0;z-index:80;background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-.nav-in{max-width:1240px;margin:0 auto;padding:0 28px;height:62px;display:flex;align-items:center;gap:26px}
-.logo{display:flex;align-items:center;gap:10px;font-weight:500;font-size:17px;white-space:nowrap}
-.logo .marks{display:flex;gap:3px;align-items:center}
-.logo .marks i{display:block;height:4px;border-radius:2px}
-.logo small{font-weight:300;color:var(--ink2)}
-.nav-tag{font-size:11px;letter-spacing:.3em;color:var(--ink3);border-left:1px solid var(--line);padding-left:22px;white-space:nowrap}
-.nav-links{margin-left:auto;display:flex;gap:30px;font-size:14px;font-weight:400}
-.nav-links a{padding:8px 2px;position:relative}
-.nav-links a::after{content:"";position:absolute;left:0;bottom:2px;height:1px;width:0;background:var(--red);transition:width .35s var(--ease)}
-.nav-links a:hover::after{width:100%}
-.btn{display:inline-flex;align-items:center;gap:10px;background:var(--ink);color:#fff;border:1px solid var(--ink);
-  padding:13px 28px;border-radius:999px;font-size:15px;font-weight:400;transition:transform .35s var(--ease),background .3s;will-change:transform}
-.btn:hover{background:var(--red);border-color:var(--red);transform:translateY(-2px)}
-.btn .arr{transition:transform .35s var(--ease)}
-.btn:hover .arr{transform:translateX(4px)}
-.btn.ghost{background:transparent;color:var(--ink);border-color:#d8d8d8}
-.btn.ghost:hover{border-color:var(--ink);background:#fff;color:var(--ink)}
-.btn.sm{padding:8px 20px;font-size:14px;min-height:38px}
-
+.nav{position:fixed;inset:0 0 auto;z-index:50;background:linear-gradient(180deg,rgba(23,18,16,.92),rgba(23,18,16,0));}
+.nav-in{max-width:1240px;margin:auto;display:flex;align-items:center;gap:22px;padding:18px 28px}
+.logo{font-family:"Noto Serif SC",serif;font-weight:900;font-size:19px;letter-spacing:.06em;white-space:nowrap}
+.logo small{font-family:"Noto Sans SC";font-weight:300;font-size:12px;color:var(--ink2);margin-left:10px;letter-spacing:.3em}
+.nav-links{display:flex;gap:26px;margin-left:auto;font-size:14px;color:var(--ink2);white-space:nowrap}
+.nav-links a:hover{color:var(--ink)}
+.lang-btn{display:inline-flex;gap:6px;background:transparent;border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:13px;color:var(--ink2);white-space:nowrap}
+.lang-btn b{font-weight:500;color:var(--ink)} .lang-btn .sep{color:var(--ink3)}
+.btn{display:inline-flex;align-items:center;gap:10px;background:var(--red);color:#fff;border:1px solid var(--red);border-radius:999px;padding:15px 32px;font-size:16px;transition:transform .35s var(--ease),background .3s}
+.btn:hover{background:var(--red2);transform:translateY(-2px)}
+.btn.ghost{background:transparent;color:var(--ink);border-color:rgba(243,234,217,.4)}
+.btn.ghost:hover{border-color:var(--ink)}
+.btn.sm{padding:9px 20px;font-size:14px;white-space:nowrap}
 /* hero */
-.hero{position:relative;padding:168px 0 30px;overflow:hidden;overflow:clip}
-#heroCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.hero-in{position:relative;z-index:2}
-.hero-side{position:absolute;right:28px;top:150px;text-align:right;font-size:11px;letter-spacing:.42em;color:var(--ink3);line-height:2.1;z-index:2}
-.hero-side p{letter-spacing:.08em;font-size:13px;color:var(--ink2);margin-top:14px;line-height:1.9}
-.hero h1{font-size:clamp(52px,8.4vw,104px);font-weight:500;margin:26px 0 30px;letter-spacing:.005em}
-.hero h1 .dot{color:var(--red)}
-.hero h1 .ch{display:inline-block;opacity:0;transform:translateY(46px) rotate(2deg);animation:chIn .65s var(--ease) forwards}
-@keyframes chIn{to{opacity:1;transform:none}}
-.hero-sub{font-size:17px;color:var(--ink2);max-width:520px}
-.hero-cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:36px}
-.hero-meta{margin-top:22px;font-size:13px;color:var(--ink3);display:flex;gap:10px;flex-wrap:wrap}
-.hero-meta b{font-weight:400;color:var(--ink2)}
-
-/* editor stage */
-.stage{margin-top:64px;position:relative;z-index:2}
-.browser{border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 40px 90px rgba(20,20,20,.14);background:#fff}
-.browser-bar{height:42px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--line);background:#fbfbfb}
-.browser-bar i{width:11px;height:11px;border-radius:50%;display:block}
-.browser-bar .url{margin:0 auto;background:#f1f1f1;border-radius:7px;font-size:12px;color:var(--ink2);padding:3px 42px;font-weight:400}
-.editor{display:grid;grid-template-columns:190px 1fr 210px;background:var(--dark);color:#cfd6e4;min-height:420px}
-.ed-track{border-right:1px solid #1e2536;padding:14px 12px;font-size:11px;position:relative;overflow:hidden}
-.ed-track .tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.chip{border:1px solid #2a3348;border-radius:6px;padding:3px 8px;font-size:11px;display:inline-flex;align-items:center;gap:5px}
-.chip.on{background:var(--yellow);color:#141414;border-color:var(--yellow);font-weight:500}
-.chip i{width:8px;height:8px;border-radius:2px;display:block}
-.track-grid{position:relative;height:300px;background:
-  repeating-linear-gradient(to bottom,transparent 0 37px,#1b2233 37px 38px),
-  repeating-linear-gradient(to right,transparent 0 37px,#171e2e 37px 38px);border:1px solid #1e2536;border-radius:6px;overflow:hidden}
-.track-grid .playhead{position:absolute;left:0;right:0;height:2px;background:var(--red);top:0;animation:playhead 4s linear infinite}
-@keyframes playhead{0%{top:4%}100%{top:96%}}
-.track-grid .tn{position:absolute;width:26px;height:5px;border-radius:3px}
-.ed-preview{position:relative;min-height:420px}
-#stageCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.ed-hud{position:absolute;left:0;right:0;top:12px;display:flex;justify-content:space-between;padding:0 18px;font-size:12px;color:#8b96ad;pointer-events:none}
-.ed-hud b{color:#fff;font-weight:500;font-size:15px}
-.ed-bottom{position:absolute;left:0;right:0;bottom:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 12px;pointer-events:none}
-.ed-insp{border-left:1px solid #1e2536;padding:14px 14px;font-size:11.5px;line-height:1.65}
-.ed-insp h4{font-size:12px;font-weight:500;color:#fff;margin:12px 0 6px}
-.ed-insp h4:first-child{margin-top:0}
-.ed-insp p{color:#8b96ad}
-.ed-insp .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-
-/* marquee */
-.marquee{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:18px 0;overflow:hidden;overflow:clip;margin-top:80px}
-.marquee-track{display:flex;gap:0;width:max-content;animation:mq 26s linear infinite}
-.marquee span{font-size:15px;letter-spacing:.28em;font-weight:400;padding:0 26px;white-space:nowrap;display:flex;align-items:center;gap:52px}
-.marquee i{width:8px;height:8px;border-radius:50%;display:inline-block}
-@keyframes mq{to{transform:translateX(-50%)}}
-
-/* stats */
-.stats{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
-.stat{padding:52px 28px;border-left:1px solid var(--line)}
-.stat:first-child{border-left:none;padding-left:0}
-.stat .num{font-size:clamp(40px,5vw,62px);font-weight:500;line-height:1;font-variant-numeric:tabular-nums}
-.stat .num em{font-style:normal;color:var(--red)}
-.stat .num small{font-size:.42em;font-weight:400;color:var(--ink2)}
-.stat p{color:var(--ink2);font-size:14px;margin-top:10px}
-
-/* notes */
-.notes{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-top:52px}
-.note-card{padding:34px 28px 38px;border-left:1px solid var(--line);position:relative;overflow:hidden;transition:background .4s}
-.note-card:first-child{border-left:none}
-.note-card:hover{background:var(--bg2)}
-.note-stage{height:130px;position:relative;margin-bottom:22px}
-.note-stage .jline{position:absolute;left:-10%;right:-10%;bottom:26px;height:2px;background:#222;transform:rotate(-4deg)}
-.note-stage .jline::after{content:"";position:absolute;inset:0;background:var(--red);opacity:.0;transition:opacity .3s}
-.note-card:hover .jline::after{opacity:.85}
-.nshape{position:absolute;left:50%;transform:translateX(-50%);animation:fall 2.2s var(--ease) infinite}
-@keyframes fall{0%{top:-8px;opacity:0}18%{opacity:1}72%{top:82px;opacity:1}86%,100%{top:88px;opacity:0}}
-.n-tap{width:64px;height:9px;border-radius:5px;background:var(--blue);box-shadow:0 0 0 3px rgba(61,123,255,.18)}
-.n-hold{width:14px;height:86px;border-radius:7px;background:linear-gradient(to bottom,rgba(61,123,255,.25),var(--blue));animation-name:fallHold}
-@keyframes fallHold{0%{top:-70px;opacity:0}20%{opacity:1}75%{top:6px;opacity:1}90%,100%{top:12px;opacity:0}}
-.n-flick{width:64px;height:9px;border-radius:5px;background:var(--pink);box-shadow:0 0 0 3px rgba(246,94,138,.18)}
-.n-flick::after{content:"";position:absolute;left:50%;top:-11px;transform:translateX(-50%);border:6px solid transparent;border-bottom:8px solid var(--pink)}
-.n-drag{width:20px;height:20px;border-radius:50%;background:var(--yellow);box-shadow:0 0 0 4px rgba(245,197,24,.22)}
-.note-card h3{font-size:21px;display:flex;align-items:baseline;gap:10px}
-.note-card h3 small{font-size:12px;letter-spacing:.24em;color:var(--ink3);font-weight:400}
-.note-card p{color:var(--ink2);font-size:14.5px;margin-top:8px}
-
-/* easing */
-.ease-grid{display:grid;grid-template-columns:1fr 1fr;gap:64px;margin-top:52px;align-items:start}
-.event-list{border-top:1px solid var(--line)}
-.event-list li{list-style:none;display:flex;gap:20px;padding:20px 4px;border-bottom:1px solid var(--line);align-items:baseline;transition:padding-left .35s var(--ease)}
-.event-list li:hover{padding-left:14px}
-.event-list .k{font-size:12px;letter-spacing:.2em;color:var(--red);font-weight:500;width:86px;flex:none}
-.event-list b{font-weight:500;font-size:17px}
-.event-list p{color:var(--ink2);font-size:14.5px}
-.ease-box{border:1px solid var(--line);border-radius:18px;padding:26px;background:#fff}
-#easeCanvas{width:100%;height:260px;display:block}
-.ease-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
-.ease-btns button{border:1px solid #ddd;background:#fff;border-radius:999px;padding:7px 16px;font-size:13.5px;font-weight:400;transition:all .25s}
-.ease-btns button:hover{border-color:var(--ink)}
-.ease-btns button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-.ease-name{font-size:13px;color:var(--ink3);letter-spacing:.14em;margin-top:14px}
-.ease-name b{color:var(--ink);font-weight:500}
-
-/* illustration demo */
-.demo-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:64px;margin-top:52px;align-items:start}
-.demo-stage{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--dark)}
-.demo-canvas-area{position:relative;height:340px;overflow:hidden;overflow:clip;touch-action:none;
-  background:radial-gradient(600px 300px at 50% 120%,#1a2236 0%,var(--dark) 65%)}
-.demo-canvas-area .jline2{position:absolute;left:-6%;right:-6%;bottom:64px;height:2px;background:#e8e4c8;transform:rotate(-3deg)}
-.demo-canvas-area .jline2.b{bottom:auto;top:74px;transform:rotate(1.5deg);opacity:.55}
-#flower{position:absolute;width:110px;height:110px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-#flower:active{cursor:grabbing}
-#flower .sel{position:absolute;inset:-8px;border:1.5px dashed #ffd94d;border-radius:8px;pointer-events:none}
-#flower .handle{position:absolute;right:-14px;bottom:-14px;width:22px;height:22px;border-radius:50%;background:#ffd94d;border:3px solid #141414;cursor:nwse-resize;touch-action:none}
-.demo-text{position:absolute;left:26px;bottom:96px;color:#fff;font-size:19px;font-weight:400;letter-spacing:.06em;pointer-events:none}
-.demo-text .caret{display:inline-block;width:2px;height:1em;background:var(--red);vertical-align:-2px;animation:blink 1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}
-.timeline{padding:18px 20px 20px;background:var(--dark2);color:#aeb8cc;font-size:12px}
-.timeline .tl-label{display:flex;justify-content:space-between;margin-bottom:10px}
-.timeline .tl-label b{color:#ffd94d;font-weight:500}
-.tl-track{position:relative;height:26px;background:#0c0f16;border:1px solid #232c42;border-radius:7px;touch-action:none}
-.tl-track::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(to right,transparent 0 9.9%,#1d2639 9.9% 10%)}
-.tl-range{position:absolute;top:5px;bottom:5px;background:rgba(255,217,77,.16);border:1px solid rgba(255,217,77,.5);border-radius:5px}
-.tl-dot{position:absolute;top:50%;width:13px;height:13px;border-radius:50%;background:#ffd94d;transform:translate(-50%,-50%);cursor:ew-resize;touch-action:none;box-shadow:0 0 0 4px rgba(255,217,77,.2)}
-.tl-mid{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;gap:5px;cursor:grab}
-.tl-mid i{width:6px;height:6px;border-radius:50%;background:#ffd94d;display:block}
-.feat-list{display:flex;flex-direction:column}
-.feat{padding:24px 4px;border-bottom:1px solid var(--line);display:flex;gap:20px}
-.feat:first-child{padding-top:4px}
-.feat .ic{width:44px;height:44px;flex:none;border:1px solid var(--line);border-radius:12px;display:grid;place-items:center;font-size:18px;font-weight:400}
-.feat h3{font-size:18px;margin-bottom:4px}
-.feat p{color:var(--ink2);font-size:14.5px}
-
-/* pure + judge */
-.split{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:52px}
-.panel{border:1px solid var(--line);border-radius:18px;padding:32px;background:#fff}
-.panel h3{font-size:22px;margin-bottom:8px}
-.panel>p{color:var(--ink2);font-size:14.5px}
-.pure-stage{position:relative;height:230px;background:var(--dark);border-radius:12px;margin:22px 0;overflow:hidden;overflow:clip}
-.pure-line{position:absolute;left:-8%;right:-8%;height:2px;background:#e8e4c8;transition:opacity .7s var(--ease),transform .7s var(--ease)}
-.pure-line .pn{position:absolute;top:-5px;width:52px;height:9px;border-radius:5px}
-.pure-stage.pure .empty{opacity:0;transform:translateY(10px)}
-.pure-stage .fx{position:absolute;font-size:22px;transition:transform .7s var(--ease)}
-.pure-stage.pure .fx{transform:scale(1.18) rotate(8deg)}
-.switch-row{display:flex;align-items:center;gap:14px;font-size:14.5px;font-weight:400}
-.switch{width:54px;height:30px;border-radius:999px;border:1px solid #d5d5d5;background:#f2f2f2;position:relative;transition:background .3s;flex:none;padding:0}
-.switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:transform .35s var(--ease)}
-.switch[aria-checked="true"]{background:var(--red);border-color:var(--red)}
-.switch[aria-checked="true"]::after{transform:translateX(24px)}
-.judge-bar{position:relative;height:64px;margin:30px 0 8px}
-.judge-bar .zone{position:absolute;top:18px;height:28px;border-radius:6px}
-.zone.good{left:10%;right:10%;background:rgba(61,123,255,.14);border:1px solid rgba(61,123,255,.35)}
-.zone.perfect{left:30%;right:30%;background:rgba(245,197,24,.28);border:1px solid rgba(245,197,24,.7)}
-.judge-bar .center{position:absolute;left:50%;top:8px;bottom:8px;width:2px;background:var(--red);transform:translateX(-1px)}
-#needle{position:absolute;top:2px;width:4px;height:60px;background:var(--ink);border-radius:2px;left:50%;transform:translateX(-2px)}
-.judge-scale{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
-#judgeResult{font-size:30px;font-weight:500;min-height:46px;letter-spacing:.06em}
-#judgeResult small{font-size:14px;color:var(--ink2);font-weight:300;letter-spacing:0}
-.judge-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:6px;flex-wrap:wrap}
-
-/* horizontal gallery */
-.hwrap{position:relative}
-.hsticky{position:-webkit-sticky;position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;overflow:clip;display:flex;flex-direction:column;justify-content:center}
-.hhead{max-width:1180px;margin:0 auto;width:100%;padding:0 28px}
-.htrack{display:flex;gap:24px;padding:44px 28px 10px;width:max-content;will-change:transform}
-.hcard{width:min(420px,78vw);border:1px solid var(--line);border-radius:20px;padding:36px 32px;background:#fff;flex:none;position:relative;overflow:hidden}
-.hcard .no{font-size:13px;letter-spacing:.3em;color:var(--ink3)}
-.hcard h3{font-size:27px;margin:14px 0 10px}
-.hcard p{color:var(--ink2);font-size:15px}
-.hcard .art{height:120px;margin-top:26px;position:relative}
-.hcard .bar{position:absolute;bottom:0;width:9px;border-radius:4px;background:var(--ink);opacity:.85;transform-origin:bottom}
-.hprog{max-width:1180px;margin:26px auto 0;width:100%;padding:0 28px}
-.hprog .rail{height:2px;background:var(--line);position:relative}
-.hprog .fill{position:absolute;left:0;top:0;height:2px;background:var(--red);width:0}
-.wave{display:flex;align-items:center;gap:4px;height:120px}
-.wave i{flex:1;background:var(--blue);border-radius:3px;min-height:6px;animation:waveA 1.6s ease-in-out infinite alternate}
-@keyframes waveA{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
-.bpm-num{font-size:74px;font-weight:500;line-height:1;font-variant-numeric:tabular-nums}
-.bpm-num small{font-size:16px;color:var(--ink2);font-weight:300}
-.online-dots{display:flex;gap:14px;align-items:center;height:120px}
-.online-dots .avatar{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:500;font-size:17px;animation:bob 2.4s ease-in-out infinite}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
-.online-dots .linkline{flex:1;height:2px;background:repeating-linear-gradient(to right,var(--red) 0 8px,transparent 8px 16px);animation:dash 1s linear infinite}
-@keyframes dash{to{background-position:16px 0}}
-.file-flow{display:flex;align-items:center;gap:12px;height:120px;flex-wrap:wrap}
-.file-tag{border:1.5px solid var(--ink);border-radius:10px;padding:10px 16px;font-weight:500;font-size:16px}
-.file-tag.out{background:var(--ink);color:#fff}
-.file-flow .arr2{color:var(--red);font-size:22px}
-
-/* flow */
-.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:52px;border-top:1px solid var(--line)}
-.step{padding:36px 30px 8px 0;position:relative}
-.step .sno{font-size:13px;letter-spacing:.3em;color:var(--red);font-weight:500}
-.step h3{font-size:23px;margin:12px 0 8px}
-.step p{color:var(--ink2);font-size:15px;max-width:320px}
-.step::before{content:"";position:absolute;top:-5px;left:0;width:9px;height:9px;border-radius:50%;background:var(--red)}
-
-/* final */
-.final{text-align:center;padding:140px 0 120px;position:relative;overflow:hidden;overflow:clip}
-.final h2{font-size:clamp(42px,7vw,84px);font-weight:500}
-.final h2 .dot{color:var(--red)}
-.final p{color:var(--ink2);margin:20px auto 40px;max-width:520px}
-.final .jline-final{position:absolute;left:-10%;right:-10%;top:50%;height:2px;background:linear-gradient(to right,transparent,rgba(229,72,77,.5),transparent);transform:rotate(-4deg);pointer-events:none}
-footer{border-top:1px solid var(--line);padding:34px 0 calc(34px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
-.foot{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;font-size:13.5px;color:var(--ink3)}
-.foot a{padding:6px 2px}
-.foot a:hover{color:var(--ink)}
-
-@media (max-width:960px){
-  .nav-tag,.nav-links{display:none}
-  .nav-in{gap:14px}
-  .nav-cta{margin-left:auto}
-  .hero{padding-top:128px}
-  .hero-side{display:none}
-  .editor{grid-template-columns:1fr}
-  .ed-track,.ed-insp{display:none}
-  .ed-preview{min-height:360px}
-  .stats{grid-template-columns:1fr 1fr}
-  .stat{padding:34px 18px}
-  .stat:nth-child(3){border-left:none;padding-left:0}
-  .notes{grid-template-columns:1fr 1fr}
-  .note-card:nth-child(3){border-left:none}
-  .note-card{border-top:1px solid var(--line)}
-  .note-card:nth-child(-n+2){border-top:none}
-  .ease-grid,.demo-grid,.split{grid-template-columns:1fr;gap:40px}
-  .flow{grid-template-columns:1fr;gap:10px}
-  .sec{padding:76px 0}
-}
-@media (max-width:520px){
-  .wrap{padding:0 20px}
-  .notes{grid-template-columns:1fr}
-  .note-card{border-left:none;border-top:1px solid var(--line)}
-  .note-card:first-child{border-top:none}
-  .hero h1{font-size:54px}
-  .panel{padding:24px 20px}
-  .browser-bar .url{padding:3px 16px}
-}
-
-/* language toggle + English (IBM Plex Mono) */
-.lang-btn{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid #d8d8d8;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:400;color:var(--ink2);white-space:nowrap;transition:border-color .3s,color .3s}
-.lang-btn:hover{border-color:var(--ink);color:var(--ink)}
-.lang-btn b{font-weight:500;color:var(--ink)}
-.lang-btn .sep{color:var(--ink3)}
-html[lang="en"] body{font-family:"IBM Plex Mono","Noto Sans SC",monospace;font-weight:300;letter-spacing:-.01em;line-height:1.65}
-html[lang="en"] h1,html[lang="en"] h2,html[lang="en"] h3{font-weight:500;letter-spacing:-.02em}
-html[lang="en"] .hero h1{font-size:clamp(40px,6vw,78px);line-height:1.14}
-html[lang="en"] .sec h2{font-size:clamp(27px,3.7vw,44px);line-height:1.22}
-html[lang="en"] .eyebrow{letter-spacing:.18em}
-html[lang="en"] .nav-links{gap:20px;font-size:13px}
-html[lang="en"] .hero-sub{max-width:600px}
-html[lang="en"] .marquee span{letter-spacing:.14em}
-@media (max-width:960px){.lang-btn{margin-left:auto}.nav-cta{margin-left:0}}
-@media (max-width:520px){html[lang="en"] .hero h1{font-size:37px}.lang-btn{padding:6px 10px}.nav-in{padding:0 16px;gap:10px}}
-@media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
-  *,*::before,*::after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
-  .rv{opacity:1;transform:none}
-  .hero h1 .ch{opacity:1;transform:none}
-  .marquee-track{animation:none}
-  .hwrap{height:auto!important}
-  .hsticky{position:static;height:auto;padding:80px 0}
-  .htrack{flex-wrap:wrap;width:auto;transform:none!important}
-}
+.hero{position:relative;min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding:130px 28px 70px;overflow:hidden;
+background:radial-gradient(ellipse 70% 90% at 18% 45%,#3a241a 0%,transparent 60%),radial-gradient(ellipse 55% 70% at 85% 30%,#241a14 0%,transparent 65%),var(--bg)}
+.hero-in{max-width:1240px;margin:auto;width:100%;position:relative;z-index:3}
+.eyebrow{font-size:12px;letter-spacing:.5em;color:var(--ink2);margin-bottom:34px}
+.hero h1{font-family:"Noto Serif SC",serif;font-weight:900;font-size:clamp(52px,9.5vw,128px);line-height:1.16;letter-spacing:.01em}
+.hero h1 .ph{color:var(--red);font-family:Georgia,"Noto Serif SC",serif}
+html[lang="en"] .hero h1{font-family:Georgia,serif;font-size:clamp(42px,7vw,92px)}
+.hero-sub{margin-top:38px;font-size:clamp(16px,2vw,20px);color:var(--ink2);max-width:640px;line-height:2}
+.hero-sub b{color:var(--ink);font-weight:500}
+.hero-cta{display:flex;gap:16px;margin-top:42px;flex-wrap:wrap}
+.stats{display:flex;gap:clamp(28px,6vw,84px);margin-top:74px;flex-wrap:wrap}
+.stat .n{font-family:Georgia,serif;font-size:clamp(40px,5vw,62px);color:var(--red);line-height:1}
+.stat .t{margin-top:10px;font-size:13px;color:var(--ink2);letter-spacing:.14em}
+.outline-word{position:absolute;right:-2%;top:16%;z-index:1;font-family:"Noto Serif SC",serif;font-weight:900;font-size:clamp(200px,34vw,460px);line-height:1;color:transparent;-webkit-text-stroke:1px rgba(243,234,217,.13);pointer-events:none;user-select:none;writing-mode:vertical-rl}
+.curve{position:absolute;inset:0;z-index:2;pointer-events:none}
+.scroll-hint{margin-top:70px;display:flex;align-items:center;gap:16px;color:var(--ink3);font-size:12px;letter-spacing:.4em}
+.scroll-hint i{display:block;width:1px;height:52px;background:linear-gradient(180deg,var(--red),transparent);animation:drip 2.2s var(--ease) infinite;transform-origin:top}
+@keyframes drip{0%{transform:scaleY(0)}55%{transform:scaleY(1)}100%{transform:scaleY(1);opacity:0}}
+.chapter-tag{position:absolute;right:28px;top:44%;z-index:3;font-size:12px;letter-spacing:.4em;color:var(--ink2);display:flex;align-items:center;gap:14px}
+.chapter-tag i{display:block;width:44px;height:1px;background:var(--red)}
+.progress{position:fixed;right:26px;bottom:22px;z-index:50;font-family:"IBM Plex Mono",monospace;font-size:13px;letter-spacing:.3em;color:var(--ink2)}
+.progress b{color:var(--red);font-weight:400}
+/* sections */
+.sec{max-width:1240px;margin:auto;padding:110px 28px 30px;position:relative}
+.sec .eyebrow{color:var(--red)}
+.sec h2{font-family:"Noto Serif SC",serif;font-weight:900;font-size:clamp(34px,5vw,58px);line-height:1.3;margin-bottom:18px}
+html[lang="en"] .sec h2{font-family:Georgia,serif}
+.sec .lead{color:var(--ink2);font-size:17px;max-width:680px;margin-bottom:60px}
+.feat{display:grid;grid-template-columns:110px 1fr;gap:26px;padding:44px 0;border-top:1px solid var(--line)}
+.feat-num{font-family:Georgia,serif;font-size:30px;color:var(--red)}
+.feat h3{font-family:"Noto Serif SC",serif;font-weight:600;font-size:clamp(24px,3vw,34px);margin-bottom:8px}
+html[lang="en"] .feat h3{font-family:Georgia,serif}
+.feat-lead{color:var(--ink2);font-size:16px;margin-bottom:20px;max-width:720px}
+.feat ul{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px 36px;max-width:960px}
+.feat li{position:relative;padding-left:22px;color:var(--ink2);font-size:15px;line-height:1.8}
+.feat li::before{content:"";position:absolute;left:0;top:12px;width:9px;height:9px;background:var(--red);transform:rotate(45deg)}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px}
+.step{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:30px}
+.step .n{font-family:Georgia,serif;color:var(--red);font-size:34px}
+.step h3{font-family:"Noto Serif SC",serif;font-size:21px;margin:14px 0 8px}
+.step p{color:var(--ink2);font-size:15px}
+.cta{text-align:center;padding:130px 28px}
+.cta h2{font-family:"Noto Serif SC",serif;font-weight:900;font-size:clamp(38px,6vw,72px);line-height:1.3;margin-bottom:22px}
+.cta h2 .ph{color:var(--red);font-family:Georgia,serif}
+.cta p{color:var(--ink2);margin-bottom:42px;font-size:17px}
+footer{border-top:1px solid var(--line);padding:36px 28px;display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between;color:var(--ink3);font-size:13px;max-width:1240px;margin:auto}
+footer a:hover{color:var(--ink)}
+/* reveal */
+.rv{opacity:0;transform:translateY(34px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
+.rv.in{opacity:1;transform:none}
+.hero .rv{transition-duration:1.1s}
+@media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}.scroll-hint i{animation:none}html{scroll-behavior:auto}}
+@media (max-width:900px){.nav-links{display:none}.outline-word{opacity:.6}.chapter-tag{display:none}.feat{grid-template-columns:56px 1fr;gap:14px}}
+@media (max-width:560px){.logo small{display:none}.btn.sm{display:none}.hero{padding-top:110px}}
 </style>
 </head>
 <body>
-<div id="progress"></div><div id="progressDot"></div>
-
-<nav>
-  <div class="nav-in">
-    <a class="logo" href="#top" aria-label="Phira 谱面编辑器">
-      <span class="marks"><i style="width:16px;background:var(--blue)"></i><i style="width:10px;background:var(--pink)"></i><i style="width:7px;background:var(--yellow)"></i></span>
-      Phira <small>谱面编辑器</small>
-    </a>
-    <span class="nav-tag">CHART EDITOR</span>
-    <div class="nav-links">
-      <a href="#notes">音符</a><a href="#lines">判定线</a><a href="#fx">插图 / 文字</a><a href="#play">试玩联机</a><a href="#more">更多功能</a>
-    </div>
-    <button class="lang-btn" id="langBtn" type="button" aria-label="切换语言 / Switch language"><b id="langZh">中文</b><span class="sep">/</span><span id="langEn">EN</span></button>
-    <a class="btn sm nav-cta" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener">开始制谱 <span class="arr">→</span></a>
-  </div>
+<header class="nav"><div class="nav-in">
+<a class="logo" href="#">Phira<small data-en="CHART EDITOR">谱面编辑器</small></a>
+<nav class="nav-links">
+<a href="#features" data-en="Features">功能</a>
+<a href="#flow" data-en="Workflow">流程</a>
+<a href="#start" data-en="Start">开始</a>
 </nav>
+<button class="lang-btn" id="langBtn" type="button" aria-label="切换语言 / Switch language"><b id="langZh">中文</b><span class="sep">/</span><span id="langEn">EN</span></button>
+<a class="btn sm" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener"><span data-en="Open editor">打开编辑器</span> →</a>
+</div></header>
 
-<header class="hero" id="top">
-  <canvas id="heroCanvas" aria-hidden="true"></canvas>
-  <div class="hero-side" aria-hidden="true">RHYTHM<br>CHART<br>PLAY<p>让每一条判定线，<br>都抵达音乐。</p></div>
-  <div class="wrap hero-in">
-    <p class="eyebrow">Phira · Phigros Chart Editor</p>
-    <h1 id="heroTitle">制谱，从未<br>如此简单<span class="dot">。</span></h1>
-    <p class="hero-sub">在浏览器里写 Phigros 谱。音符、判定线、图片特效与文字排版，所见即所得——打开网页，就能开始创作。</p>
-    <div class="hero-cta">
-      <a class="btn" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener">打开在线编辑器 <span class="arr">→</span></a>
-      <a class="btn ghost" href="#notes">看看它能做什么 ↓</a>
-    </div>
-    <p class="hero-meta"><span><b>导入</b> RPE / 官谱 / PEC</span><span>·</span><span><b>导出</b> .pez</span><span>·</span><span><b>试玩判定</b> Perfect ±80ms</span></p>
-
-    <div class="stage rv">
-      <div class="browser">
-        <div class="browser-bar">
-          <i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>
-          <span class="url">phira-editor-local.html</span>
-        </div>
-        <div class="editor">
-          <div class="ed-track" aria-hidden="true">
-            <div class="tools">
-              <span class="chip on">音符</span><span class="chip">事件</span>
-              <span class="chip"><i style="background:var(--blue)"></i>Tap</span>
-              <span class="chip"><i style="background:var(--blue)"></i>Hold</span>
-              <span class="chip"><i style="background:var(--pink)"></i>Flick</span>
-              <span class="chip"><i style="background:var(--yellow)"></i>Drag</span>
-            </div>
-            <div class="track-grid" id="trackGrid"><div class="playhead"></div></div>
-          </div>
-          <div class="ed-preview">
-            <canvas id="stageCanvas" aria-label="编辑器预览动画：判定线旋转，音符落向判定线"></canvas>
-            <div class="ed-hud"><span><b id="comboNum">0</b> COMBO</span><span id="scoreNum">0000000</span></div>
-            <div class="ed-bottom">
-              <span class="chip on">▶ 试玩</span><span class="chip">纯净模式</span><span class="chip">打拍音</span><span class="chip">倍速 1×</span>
-            </div>
-          </div>
-          <div class="ed-insp" aria-hidden="true">
-            <h4>判定线</h4>
-            <div class="row"><span class="chip on">#0 主线</span><span class="chip">#1 副线</span></div>
-            <h4>图片特效</h4>
-            <p>「新增插图/特效」生成小花同类的图片特效线，预览点选拖动、拖角调大小。</p>
-            <div class="row"><span class="chip">＋ 新增插图/特效</span><span class="chip">＋ 新增文字线</span></div>
-            <h4>BPM / 偏移</h4>
-            <p>波形与鼓点对齐，逐拍校准。</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="marquee" aria-hidden="true"><div class="marquee-track" id="mqTrack"></div></div>
-</header>
-
-<main>
-<section class="wrap" aria-label="关键数字">
-  <div class="stats">
-    <div class="stat rv"><div class="num"><span data-count="4">4</span><small> 种</small></div><p>音符类型<br>Tap / Hold / Flick / Drag</p></div>
-    <div class="stat rv d1"><div class="num"><span data-count="29">29</span><small> 种</small></div><p>缓动曲线<br>判定线事件的每一次运动</p></div>
-    <div class="stat rv d2"><div class="num"><em>±</em><span data-count="80">80</span><small> ms</small></div><p>Perfect 判定窗<br>试玩时分毫不差</p></div>
-    <div class="stat rv d3"><div class="num"><em>±</em><span data-count="160">160</span><small> ms</small></div><p>Good 判定窗<br>超出即 Miss</p></div>
-  </div>
+<section class="hero" id="top">
+<div class="outline-word" id="outlineWord" aria-hidden="true">谱</div>
+<svg class="curve" id="curveSvg" preserveAspectRatio="none" aria-hidden="true">
+<path id="curvePath" d="" fill="none" stroke="rgba(243,234,217,.55)" stroke-width="1.2"/>
+<circle id="curveDot" r="5" fill="#e4572e" transform="rotate(45)"/>
+</svg>
+<div class="chapter-tag"><span data-en="Opening">开头</span><i></i></div>
+<div class="hero-in">
+<p class="eyebrow rv">LIN · PHIRA <span data-en="CHART EDITOR">制谱器</span></p>
+<h1 class="rv" id="heroTitle">在浏览器里，<br>写 <span class="ph">Phigros</span> 谱。</h1>
+<p class="hero-sub rv"><span data-en="No install. Open the link and write.">不用安装。打开链接就能写。</span><br>
+<span data-en="Charts autosave in your browser — ">谱面自动保存在本机浏览器，</span><b data-en="refresh-safe">刷新不丢</b><span data-en=". Export, and Phira imports it directly.">。写完导出，Phira 直接导入。</span></p>
+<div class="hero-cta rv">
+<a class="btn" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener"><span data-en="Open the editor">打开编辑器</span> ↗</a>
+<a class="btn ghost" href="#features"><span data-en="See features">看功能</span> ↓</a>
+</div>
+<div class="stats rv">
+<div class="stat"><div class="n" data-count="4">0</div><div class="t" data-en="note types">种音符</div></div>
+<div class="stat"><div class="n" data-count="29">0</div><div class="t" data-en="easing curves">条缓动曲线</div></div>
+<div class="stat"><div class="n" data-count="3">0</div><div class="t" data-en="import formats">种导入格式</div></div>
+<div class="stat"><div class="n">.pez</div><div class="t" data-en="export package">导出谱面包</div></div>
+</div>
+<div class="scroll-hint rv"><i></i><span data-en="Scroll down">向下滚动</span></div>
+</div>
 </section>
 
-<section class="sec wrap" id="notes">
-  <p class="eyebrow rv">Notes · 音符</p>
-  <h2 class="rv">四种音符，<br>各就各位。</h2>
-  <p class="lead rv">点击放置、吸附对齐到拍。上下侧、判定线归属、流速——每一颗音符都听你的。</p>
-  <div class="notes rv">
-    <article class="note-card">
-      <div class="note-stage"><div class="jline"></div><div class="nshape n-tap"></div></div>
-      <h3>Tap <small>点按</small></h3><p>最基础的一击。落在拍点上，清脆利落。</p>
-    </article>
-    <article class="note-card">
-      <div class="note-stage"><div class="jline"></div><div class="nshape n-hold"></div></div>
-      <h3>Hold <small>长按</small></h3><p>按住不放，尾巴有多长，呼吸就有多长。</p>
-    </article>
-    <article class="note-card">
-      <div class="note-stage"><div class="jline"></div><div class="nshape n-flick"></div></div>
-      <h3>Flick <small>滑动</small></h3><p>粉色的一划，方向感拉满。</p>
-    </article>
-    <article class="note-card">
-      <div class="note-stage"><div class="jline"></div><div class="nshape n-drag"></div></div>
-      <h3>Drag <small>拖拽</small></h3><p>黄色圆点成串流过，指尖跟着音乐走。</p>
-    </article>
-  </div>
+<section class="sec" id="features">
+<p class="eyebrow rv">FEATURES · <span data-en="In detail">详细功能</span></p>
+<h2 class="rv" data-en="Everything a charter needs, in one page.">制谱要用的，都在这一页里。</h2>
+<p class="lead rv" data-en="Auto-charting, image and text effects, pure mode, cloud account — from the first note to the exported package, the whole workflow lives in the browser.">自动制谱、图片文字特效、纯净模式、云端账号——从第一颗音符到导出谱面包，整条流程都在浏览器里完成。</p>
+<article class="feat rv"><div class="feat-num">01</div><div class="feat-body">
+<h3 data-en="Auto-charting">自动制谱</h3><p class="feat-lead" data-en="Import music, pick a theme and difficulty, and the chart grows itself — by the rules.">导入音乐，选好主题和难度，谱面自己长出来——而且守规矩。</p><ul><li data-en="Double-finger, multi-finger or combined; EZ–AT difficulty and target note count">双指 / 多指 / 结合三种主题，EZ 到 AT 难度与目标键数自由选</li><li data-en="Local drum and energy analysis: holds in the quiet parts, density in the climax, flicks kept to 1%–5%">本地分析鼓点与段落能量：低潮多长条、高潮加密，红键只占 1%–5%</li><li data-en="One note-bearing line only; doubles land on heavy accents; double-finger never triples">只有一条有音符的判定线，双押只落在重音上，双指绝无三押</li><li data-en="No taps inside or at the ends of holds; notes never touch the edges or stack like stairs">长条里和首尾不放蓝键，音符不碰左右边界、不叠楼梯</li><li data-en="Performance lines change moves with each section and always return home; generation is cancellable">表演判定线随音乐阶段换动作，最终归位；制作进度可取消</li></ul></div></article>
+<article class="feat rv"><div class="feat-num">02</div><div class="feat-body">
+<h3 data-en="Image & text effects">图片与文字特效</h3><p class="feat-lead" data-en="Flower-style artwork and lyric lines are both selectable “lines”.">花朵那种插图、歌词字幕那行字，都是一条能点选的「线」。</p><ul><li data-en="Click and drag image and text lines right in the preview; resize by the corners">预览里直接点选、拖动图片与文字，拖角调大小</li><li data-en="Dot strip atop the track: drag the middle to move time, the ends to stretch">音轨顶部小点条：拖中间移时间，拖两端拉长短</li><li data-en="Edit text content, start/end beats and size — typewriter lines included">文字线改内容、起止拍、字号，逐字台词也行</li><li data-en="Many illustrations at once; images travel inside the exported package">多张插图并存，导出时图片随谱面包一起走</li></ul></div></article>
+<article class="feat rv"><div class="feat-num">03</div><div class="feat-body">
+<h3 data-en="Pure mode">纯净模式</h3><p class="feat-lead" data-en="Lines without notes disappear. Only the music remains.">没有音符的判定线，全部隐去。画面只剩音乐本身。</p><ul><li data-en="On by default in playtest and online; toggle it while editing">试玩与联机默认开启，编辑时可手动开关</li><li data-en="Image and text effects stay; performance lines hide in pure mode">图片与文字特效保留，表演线在纯净模式下不显示</li><li data-en="What you check is exactly what players will see">验收谱面时看的，就是玩家真正看到的画面</li></ul></div></article>
+<article class="feat rv"><div class="feat-num">04</div><div class="feat-body">
+<h3 data-en="Cloud account">云端账号</h3><p class="feat-lead" data-en="The editor and this site share one account. Your charts follow you across devices.">编辑器和这个网站，共用同一个账号。跨设备，谱面跟着你走。</p><ul><li data-en="Email sign-in; one account across iPad, phone and computer">邮箱注册登录，iPad、手机、电脑同一账号互通</li><li data-en="Save, open, rename and delete charts in “My charts”">「我的谱面」云端保存、打开、改名、删除</li><li data-en="Export requires sign-in, so charts can't be taken casually">登录后才能导出，谱面不怕被随手拿走</li><li data-en="Autosave on device survives refresh; the cloud keeps a second copy">本机自动保存，刷新不丢；云端再存一份更安心</li></ul></div></article>
+<article class="feat rv"><div class="feat-num">05</div><div class="feat-body">
+<h3 data-en="Judgment">判定</h3><p class="feat-lead" data-en="Playtest judging uses the exact same ruler as real play.">试玩判定分毫不差，和正式游玩同一把尺子。</p><ul><li data-en="Perfect ±80ms, Good 80–160ms, beyond that a Miss">Perfect ±80ms，Good 80–160ms，超出即 Miss</li><li data-en="Four notes: blue tap, hold, yellow drag streams, red flick">四种音符：蓝键点按、长条按住、黄键成串拖拽、红键滑动</li><li data-en="Hit sounds, speed control and waveform alignment, beat by beat">打拍音、倍速、波形对齐，逐拍校准手感</li></ul></div></article>
+<article class="feat rv"><div class="feat-num">06</div><div class="feat-body">
+<h3 data-en="Import & export">格式导入导出</h3><p class="feat-lead" data-en="Old charts come in for more work; new ones pack up in one click.">老谱能进来接着改，新谱一键打包带走。</p><ul><li data-en="Import RPE, official and PEC charts and keep editing">导入 RPE、官谱、PEC 三种格式继续编辑</li><li data-en="Export a .pez package with artwork, ready for Phira">导出 .pez 谱面包，曲绘随包，Phira 直接导入</li><li data-en="Empty events are cleaned automatically; crashing old charts are fixed on import">空事件自动清理，老谱崩溃问题导入即修复</li></ul></div></article>
+<article class="feat rv"><div class="feat-num">07</div><div class="feat-body">
+<h3 data-en="Lines & easing">判定线与缓动</h3><p class="feat-lead" data-en="Lines can dance, and easing decides how — 29 curves, each with character.">判定线会跳舞，缓动说了算——29 种曲线，每种都有性格。</p><ul><li data-en="Move, rotate, alpha and speed event tracks">移动、旋转、透明、流速四类事件轨</li><li data-en="29 easing curves to shape every motion">29 种缓动曲线，运动快慢的性格自己挑</li><li data-en="Layered events and parent lines for complex stages">多层事件、父线绑定，复杂舞台也能搭</li><li data-en="The main line stays low, returns home, never shakes or loops">主线守在屏幕下方，运动归位，不乱晃不循环</li></ul></div></article>
+<article class="feat rv"><div class="feat-num">08</div><div class="feat-body">
+<h3 data-en="Shortcuts & command palette">快捷键与命令面板</h3><p class="feat-lead" data-en="Hands stay on the keyboard; charting gets faster.">手不离键盘，谱面越写越快。</p><ul><li data-en="Search the command palette, hit enter, reach anything">命令面板搜功能、敲回车，什么都能直达</li><li data-en="Undo/redo, copy/paste, snap to the beat">撤销重做、复制粘贴、吸附对齐到拍</li><li data-en="Touch works too: select, drag and resize in the preview">触屏同样顺手：点选、拖动、拖角都在预览里</li></ul></div></article>
+
 </section>
 
-<section class="sec wrap" id="lines" style="padding-top:20px">
-  <p class="eyebrow rv">Judgment Lines · 判定线</p>
-  <h2 class="rv">判定线会跳舞，<br>缓动说了算。</h2>
-  <p class="lead rv">移动、旋转、透明、流速——每条判定线都有自己的事件轨。29 种缓动曲线，让每一次运动都有性格。点一点下面的曲线，看它怎么动：</p>
-  <div class="ease-grid">
-    <ul class="event-list rv">
-      <li><span class="k">MOVE</span><div><b>移动</b><p>判定线在画面中任意漂移、跳跃、巡游。</p></div></li>
-      <li><span class="k">ROTATE</span><div><b>旋转</b><p>倾斜、翻转、整圈旋转，谱面立刻有了舞台感。</p></div></li>
-      <li><span class="k">ALPHA</span><div><b>透明</b><p>淡入淡出，藏起来的线在关键一拍现身。</p></div></li>
-      <li><span class="k">SPEED</span><div><b>流速</b><p>音符忽快忽慢，节奏的张力自己掌控。</p></div></li>
-    </ul>
-    <div class="ease-box rv d1">
-      <canvas id="easeCanvas" aria-label="缓动曲线动画演示"></canvas>
-      <div class="ease-btns" id="easeBtns"></div>
-      <p class="ease-name">当前缓动 <b id="easeName">easeOutCubic</b> · 共 29 种可选</p>
-    </div>
-  </div>
+<section class="sec" id="flow">
+<p class="eyebrow rv">WORKFLOW · <span data-en="Three steps">三步</span></p>
+<h2 class="rv" data-en="Three steps, one chart.">三步，一张谱。</h2>
+<div class="flow">
+<div class="step rv"><div class="n">1</div><h3 data-en="Import or create">导入或新建</h3><p data-en="Drop in music to set BPM and offset, or import RPE / official / PEC and keep going.">拖入音乐定 BPM 与偏移，或导入 RPE / 官谱 / PEC 接着改。</p></div>
+<div class="step rv"><div class="n">2</div><h3 data-en="Notes &amp; events">写音符与事件</h3><p data-en="Four note types on the beat, lines moving and rotating, art and text by drag and drop — or let auto-charting draft it first.">四种音符落拍，判定线移动旋转，插图与文字点选拖放——也可以先让自动制谱打个底。</p></div>
+<div class="step rv"><div class="n">3</div><h3 data-en="Playtest, export .pez">试玩，导出 .pez</h3><p data-en="Play it in pure mode to check, sign in, and export the .pez package for Phira.">纯净模式下打一遍验收，登录后导出 .pez，拿去 Phira 就能打。</p></div>
+</div>
 </section>
 
-<section class="sec wrap" id="fx" style="padding-top:20px">
-  <p class="eyebrow rv">Illustration &amp; Text · 插图与文字</p>
-  <h2 class="rv">小花能拖，<br>文字能选。</h2>
-  <p class="lead rv">图片特效和文字都做成了「线」：在预览里直接点选、拖动，拖角调大小；显示时间在音轨的小点条上拉长短。下面这朵小花就可以拖——试试看。</p>
-  <div class="demo-grid">
-    <div class="demo-stage rv">
-      <div class="demo-canvas-area" id="demoArea">
-        <div class="jline2 b"></div><div class="jline2"></div>
-        <p class="demo-text"><span id="typeText"></span><span class="caret"></span></p>
-        <div id="flower" role="img" aria-label="可拖动的插图小花演示">
-          <svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden="true">
-            <g>
-              <ellipse cx="50" cy="26" rx="13" ry="20" fill="#f7c948"/>
-              <ellipse cx="50" cy="74" rx="13" ry="20" fill="#f7c948"/>
-              <ellipse cx="26" cy="50" rx="20" ry="13" fill="#f7c948"/>
-              <ellipse cx="74" cy="50" rx="20" ry="13" fill="#f7c948"/>
-              <ellipse cx="33" cy="33" rx="12" ry="18" fill="#ffd94d" transform="rotate(-45 33 33)"/>
-              <ellipse cx="67" cy="67" rx="12" ry="18" fill="#ffd94d" transform="rotate(-45 67 67)"/>
-              <ellipse cx="67" cy="33" rx="12" ry="18" fill="#ffd94d" transform="rotate(45 67 33)"/>
-              <ellipse cx="33" cy="67" rx="12" ry="18" fill="#ffd94d" transform="rotate(45 33 67)"/>
-              <circle cx="50" cy="50" r="15" fill="#8a5a2b"/>
-              <circle cx="45" cy="47" r="2.4" fill="#3a2410"/><circle cx="55" cy="47" r="2.4" fill="#3a2410"/>
-              <path d="M44 54 Q50 59 56 54" stroke="#3a2410" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-            </g>
-          </svg>
-          <div class="sel"></div><div class="handle" id="flowerHandle" aria-hidden="true"></div>
-        </div>
-      </div>
-      <div class="timeline">
-        <div class="tl-label"><span>音轨 · 图片小点条（拖两端调时间，拖中间移位）</span><b id="tlRangeLabel">第 8.0 – 24.0 拍</b></div>
-        <div class="tl-track" id="tlTrack">
-          <div class="tl-range" id="tlRange"></div>
-          <div class="tl-mid" id="tlMid"><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="tl-dot" id="tlLeft"></div>
-          <div class="tl-dot" id="tlRight"></div>
-        </div>
-      </div>
-    </div>
-    <div class="feat-list rv d1">
-      <div class="feat"><div class="ic">✿</div><div><h3>新增插图/特效</h3><p>和谱里那朵小花同类的图片特效线，可多张。预览点选拖动，大小只能在预览里拖角调整。</p></div></div>
-      <div class="feat"><div class="ic">T</div><div><h3>文字线</h3><p>歌词、字幕、逐字显示的台词——点中那行字就能拖，检查器里改内容、起止拍与字号。</p></div></div>
-      <div class="feat"><div class="ic">◷</div><div><h3>小点条调时间</h3><p>插图在音轨顶部以小点标记显示：拖中间移时间，拖两端拉长短，显示区间一目了然。</p></div></div>
-    </div>
-  </div>
+<section class="cta" id="start">
+<h2 class="rv"><span data-en="Your next chart starts with ">你的下一张谱，从</span><span class="ph" data-en="one line">一条判定线</span><span data-en=".">开始。</span></h2>
+<p class="rv" data-en="No install — the browser is the editor.">不用安装，打开浏览器就是编辑器。</p>
+<a class="btn rv" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener" style="font-size:18px;padding:18px 44px"><span data-en="Open the editor">打开编辑器</span> ↗</a>
 </section>
-
-<section class="sec wrap" id="play" style="padding-top:20px">
-  <p class="eyebrow rv">Playtest · 试玩与联机</p>
-  <h2 class="rv">写完就能打，<br>还能一起打。</h2>
-  <p class="lead rv">试玩模式即时判定，联机模式和朋友同场。纯净模式在试玩与联机时默认开启——没有音符的判定线自动隐藏，画面只剩下音乐本身。</p>
-  <div class="split">
-    <div class="panel rv">
-      <h3>纯净模式</h3>
-      <p>空判定线隐藏，图片与文字特效保留。拨一下开关看看：</p>
-      <div class="pure-stage" id="pureStage" aria-hidden="true">
-        <div class="pure-line" style="top:52px;transform:rotate(2deg)"><span class="pn" style="left:22%;background:var(--blue)"></span><span class="pn" style="left:58%;background:var(--pink)"></span></div>
-        <div class="pure-line empty" style="top:104px;transform:rotate(-3deg)"></div>
-        <div class="pure-line empty" style="top:140px;transform:rotate(5deg)"></div>
-        <div class="pure-line" style="top:182px;transform:rotate(-1.5deg)"><span class="pn" style="left:40%;background:var(--yellow);width:20px;height:20px;border-radius:50%;top:-9px"></span></div>
-        <span class="fx" style="right:34px;top:26px;color:#ffd94d">✿</span>
-        <span class="fx" style="left:30px;bottom:22px;color:#fff;font-size:15px;letter-spacing:.1em">纯净，只剩音乐</span>
-      </div>
-      <div class="switch-row">
-        <button class="switch" id="pureSwitch" role="switch" aria-checked="false" aria-label="纯净模式开关"></button>
-        <span id="pureLabel">纯净模式：关（空判定线可见）</span>
-      </div>
-    </div>
-    <div class="panel rv d1">
-      <h3>判定有多准？</h3>
-      <p>Perfect ±80ms，Good ±160ms。指针扫过时点「击打」，看看你能打多准：</p>
-      <div class="judge-bar" aria-hidden="true">
-        <div class="zone good"></div><div class="zone perfect"></div><div class="center"></div><div id="needle"></div>
-      </div>
-      <div class="judge-scale"><span>−160ms</span><span>−80</span><span>0</span><span>+80</span><span>+160ms</span></div>
-      <div class="judge-row">
-        <div id="judgeResult">准备…</div>
-        <button class="btn sm" id="hitBtn" type="button">击打</button>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="hwrap" id="more" aria-label="更多功能横向画廊">
-  <div class="hsticky">
-    <div class="hhead">
-      <p class="eyebrow">More · 更多</p>
-      <h2 style="font-size:clamp(30px,4.4vw,48px);margin-top:14px">继续往下滑，功能横着走。</h2>
-    </div>
-    <div class="htrack" id="htrack">
-      <article class="hcard">
-        <p class="no">01 / WAVEFORM</p><h3>波形与鼓点</h3>
-        <p>导入音乐后看波形、听鼓点，音符落在哪一拍，眼睛和耳朵一起确认。</p>
-        <div class="art wave" id="waveArt" aria-hidden="true"></div>
-      </article>
-      <article class="hcard">
-        <p class="no">02 / BPM</p><h3>BPM 与偏移</h3>
-        <p>变速段落逐段设置 BPM，整体偏移微调到毫秒，谱面和音乐严丝合缝。</p>
-        <div class="art"><div class="bpm-num"><span id="bpmNum">128</span><small> BPM</small></div></div>
-      </article>
-      <article class="hcard">
-        <p class="no">03 / ONLINE</p><h3>联机模式</h3>
-        <p>和朋友进入同一场试玩，纯净模式默认开启，只看谱面与彼此的连击。</p>
-        <div class="art online-dots" aria-hidden="true">
-          <span class="avatar" style="background:var(--blue)">你</span><span class="linkline"></span>
-          <span class="avatar" style="background:var(--pink);animation-delay:.4s">友</span><span class="linkline"></span>
-          <span class="avatar" style="background:var(--yellow);color:#141414;animation-delay:.8s">友</span>
-        </div>
-      </article>
-      <article class="hcard">
-        <p class="no">04 / IMPORT</p><h3>导入现成谱面</h3>
-        <p>RPE、官谱、PEC 都能进来继续改——老谱翻新、官谱研究，接着写就行。</p>
-        <div class="art file-flow" aria-hidden="true">
-          <span class="file-tag">RPE</span><span class="file-tag">官谱</span><span class="file-tag">PEC</span><span class="arr2">→</span><span class="file-tag out">编辑中</span>
-        </div>
-      </article>
-      <article class="hcard">
-        <p class="no">05 / EXPORT</p><h3>导出 .pez</h3>
-        <p>写完一键导出 .pez 谱面包，曲绘随包一起走，拿去 Phira 里就能打。</p>
-        <div class="art file-flow" aria-hidden="true">
-          <span class="file-tag">谱面 + 曲绘</span><span class="arr2">→</span><span class="file-tag out">.pez</span>
-        </div>
-      </article>
-      <article class="hcard" style="background:var(--ink);color:#fff;border-color:var(--ink)">
-        <p class="no" style="color:#8b8b8b">06 / START</p><h3>现在就开始</h3>
-        <p style="color:#c9c9c9">不用安装，打开浏览器就是编辑器。你的下一张谱，从一条判定线开始。</p>
-        <div class="art" style="display:flex;align-items:center">
-          <a class="btn" style="background:#fff;color:var(--ink);border-color:#fff" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener">打开编辑器 <span class="arr">→</span></a>
-        </div>
-      </article>
-    </div>
-    <div class="hprog"><div class="rail"><div class="fill" id="hfill"></div></div></div>
-  </div>
-</section>
-
-<section class="sec wrap">
-  <p class="eyebrow rv">Workflow · 流程</p>
-  <h2 class="rv">三步，一张谱。</h2>
-  <div class="flow">
-    <div class="step rv"><p class="sno">STEP 01</p><h3>导入或新建</h3><p>拖入音乐定 BPM 与偏移，或导入 RPE / 官谱 / PEC 接着改。</p></div>
-    <div class="step rv d1"><p class="sno">STEP 02</p><h3>写音符与事件</h3><p>四种音符落拍，判定线移动旋转，插图与文字点选拖放。</p></div>
-    <div class="step rv d2"><p class="sno">STEP 03</p><h3>试玩，导出 .pez</h3><p>纯净模式下打一遍验收，再导出 .pez 分享给朋友。</p></div>
-  </div>
-</section>
-
-<section class="final wrap">
-  <div class="jline-final" aria-hidden="true"></div>
-  <h2 class="rv">让每一条判定线<br>都抵达音乐<span class="dot">。</span></h2>
-  <p class="rv d1">Phira 谱面编辑器，在浏览器里写 Phigros 谱。</p>
-  <a class="btn rv d2" href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener" style="font-size:17px;padding:16px 38px">打开在线编辑器 <span class="arr">→</span></a>
-</section>
-</main>
 
 <footer>
-  <div class="wrap foot">
-    <span>Phira 谱面编辑器 — 为制谱者而作</span>
-    <span>制谱 · 演奏 · 分享</span>
-    <span><a href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener">打开编辑器 ↗</a></span>
-  </div>
+<span data-en="Phira Chart Editor — write Phigros charts in your browser.">Phira 谱面编辑器 — 在浏览器里写 Phigros 谱。</span>
+<span><a href="https://lby903.github.io/phira-editor/17-phira-editor-local.html" target="_blank" rel="noopener" data-en="Open editor ↗">打开编辑器 ↗</a></span>
 </footer>
+<div class="progress" id="progress">00 <b>%</b></div>
+
 <script>
 (function(){
 "use strict";
-var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-var COLORS = {blue:"#3d7bff", pink:"#f65e8a", yellow:"#f5c518", red:"#e5484d"};
-function fitCanvas(cv){
-  var r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio||1, 2);
-  cv.width = Math.max(1, Math.round(r.width*dpr)); cv.height = Math.max(1, Math.round(r.height*dpr));
-  var ctx = cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
-  return {ctx:ctx, w:r.width, h:r.height};
-}
-function visible(el){ var r=el.getBoundingClientRect(); return r.bottom>0 && r.top<window.innerHeight; }
-
-/* hero title chars */
-(function(){
-  var h=document.getElementById("heroTitle"); if(!h||reduced) return;
-  var nodes=Array.prototype.slice.call(h.childNodes), idx=0; h.innerHTML="";
-  nodes.forEach(function(n){
-    if(n.nodeType===3){
-      n.textContent.split("").forEach(function(c){
-        var s=document.createElement("span"); s.className="ch"; s.textContent=c;
-        s.style.animationDelay=(idx++*0.045)+"s"; h.appendChild(s);
-      });
-    } else h.appendChild(n);
-  });
-})();
-
-/* marquee content */
-window.__buildMarquee=function(lang){
-  var words=[["TAP",COLORS.blue],["HOLD",COLORS.blue],["FLICK",COLORS.pink],["DRAG",COLORS.yellow],
-             [lang==="en"?"JUDGMENT LINES":"判定线",COLORS.red],[lang==="en"?"29 EASINGS":"29 种缓动",COLORS.blue],[lang==="en"?"IMAGE FX":"插图 / 特效",COLORS.yellow],
-             [lang==="en"?"TEXT LINES":"文字线",COLORS.pink],[lang==="en"?"PURE MODE":"纯净模式",COLORS.red],[lang==="en"?"EXPORT .PEZ":"导出 .PEZ",COLORS.blue]];
-  var half=words.map(function(w){return "<span>"+w[0]+" <i style=\"background:"+w[1]+"\"></i></span>";}).join("");
-  document.getElementById("mqTrack").innerHTML=half+half;
-};
-window.__buildMarquee("zh");
-
-/* track grid notes */
-(function(){
-  var g=document.getElementById("trackGrid"); if(!g) return;
-  var cols=[COLORS.blue,COLORS.blue,COLORS.pink,COLORS.yellow];
-  for(var i=0;i<26;i++){
-    var n=document.createElement("div"); n.className="tn";
-    n.style.left=(6+((i*37)%78))+"%"; n.style.top=(4+((i*53)%90))+"%";
-    n.style.background=cols[i%4]; if(i%4===3){n.style.width="11px";n.style.height="11px";n.style.borderRadius="50%";}
-    g.appendChild(n);
-  }
-})();
-
-/* wave art */
-(function(){
-  var w=document.getElementById("waveArt"); if(!w) return;
-  for(var i=0;i<34;i++){
-    var b=document.createElement("i");
-    var h=18+Math.abs(Math.sin(i*0.7))*78+((i*29)%18);
-    b.style.height=h+"px"; b.style.animationDelay=(i*0.05)+"s";
-    if(i%9===4) b.style.background=COLORS.red;
-    w.appendChild(b);
-  }
-})();
-
-/* reveal + counters */
-var io = ("IntersectionObserver" in window) ? new IntersectionObserver(function(es){
-  es.forEach(function(e){
-    if(!e.isIntersecting) return;
-    e.target.classList.add("in"); io.unobserve(e.target);
-    var nums=e.target.querySelectorAll("[data-count]");
-    nums.forEach(function(el){ countUp(el); });
-    if(e.target.hasAttribute && e.target.hasAttribute("data-count")) countUp(e.target);
-  });
-},{threshold:0.08,rootMargin:"0px 0px 240px 0px"}) : null;
-function countUp(el){
-  if(el.dataset.done) return; el.dataset.done="1";
-  var target=+el.getAttribute("data-count");
-  if(reduced){ el.textContent=target; return; }
-  var t0=null;
-  function step(t){ if(!t0)t0=t; var p=Math.min(1,(t-t0)/1300);
-    el.textContent=Math.round(target*(1-Math.pow(1-p,3)));
-    if(p<1) requestAnimationFrame(step); }
-  requestAnimationFrame(step);
-}
-document.querySelectorAll(".rv").forEach(function(el){
-  if(io && !reduced) io.observe(el); else { el.classList.add("in"); el.querySelectorAll("[data-count]").forEach(countUp); }
-});
-
-/* scroll: progress + horizontal gallery + hero angle feed */
-var scrollYv=window.scrollY||0, scrollVel=0;
-var hwrap=document.getElementById("more"), htrack=document.getElementById("htrack"), hfill=document.getElementById("hfill");
-function layoutH(){
-  if(reduced||!hwrap) return;
-  var dist=Math.max(0, htrack.scrollWidth - window.innerWidth + 56);
-  hwrap.style.height=(window.innerHeight + dist*1.15)+"px";
-  hwrap.dataset.dist=dist;
-}
-layoutH();
-var ticking=false;
-function onScroll(){
-  var y=window.scrollY||0; scrollVel=y-scrollYv; scrollYv=y;
-  if(ticking) return; ticking=true;
-  requestAnimationFrame(function(){
-    ticking=false;
-    var max=document.documentElement.scrollHeight-window.innerHeight;
-    var p=max>0?Math.min(1,Math.max(0,scrollYv/max)):0;
-    document.getElementById("progress").style.width=(p*100)+"%";
-    document.getElementById("progressDot").style.left=(p*100)+"%";
-    if(!reduced && hwrap){
-      var r=hwrap.getBoundingClientRect(), dist=+hwrap.dataset.dist||0;
-      var total=hwrap.offsetHeight-window.innerHeight;
-      var hp=total>0?Math.min(1,Math.max(0,-r.top/total)):0;
-      htrack.style.transform="translateX("+(-dist*hp)+"px)";
-      if(hfill) hfill.style.width=(hp*100)+"%";
-    }
-  });
-}
-window.addEventListener("scroll",onScroll,{passive:true});
-window.addEventListener("resize",function(){ layoutH(); onScroll(); },{passive:true});
-onScroll();
-
-/* ---------- hero canvas: rotating judgment line + flowing notes ---------- */
-var heroCv=document.getElementById("heroCanvas");
-var heroNotes=[], heroAngle=-0.06, heroT=0;
-for(var i=0;i<13;i++) heroNotes.push({lane:Math.random()*1.15-0.25, d:Math.random(), sp:0.09+Math.random()*0.08,
-  c:[COLORS.blue,COLORS.pink,COLORS.yellow,"#141414"][i%4], hold:i%5===0});
-function drawHero(dt){
-  if(!heroCv||!visible(heroCv)) return;
-  var s=fitCanvas(heroCv), ctx=s.ctx, w=s.w, h=s.h;
-  heroT+=dt;
-  heroAngle += (( -0.06 + Math.sin(heroT*0.35)*0.10 + Math.max(-0.35,Math.min(0.35,scrollVel*0.004)) ) - heroAngle)*0.06;
-  scrollVel*=0.9;
-  var cx=w*0.62, cy=h*(w<640?0.68:0.52), len=Math.max(w,h)*0.85;
-  var dx=Math.cos(heroAngle), dy=Math.sin(heroAngle), nx=-dy, ny=dx;
-  ctx.clearRect(0,0,w,h);
-  /* faint parallel guide lines */
-  [-150,-74,74,150].forEach(function(off){
-    ctx.beginPath(); ctx.strokeStyle="rgba(20,20,20,0.06)"; ctx.lineWidth=1;
-    ctx.moveTo(cx-dx*len+nx*off, cy-dy*len+ny*off); ctx.lineTo(cx+dx*len+nx*off, cy+dy*len+ny*off); ctx.stroke();
-  });
-  /* judgment line */
-  ctx.beginPath(); ctx.strokeStyle=COLORS.red; ctx.lineWidth=2;
-  ctx.moveTo(cx-dx*len, cy-dy*len); ctx.lineTo(cx+dx*len, cy+dy*len); ctx.stroke();
-  /* beat ticks */
-  ctx.fillStyle="rgba(20,20,20,0.35)"; ctx.font="11px 'Noto Sans SC',sans-serif"; ctx.textAlign="center";
-  for(var b=0;b<5;b++){
-    var bx=cx+dx*(b-1.4)*190, by=cy+dy*(b-1.4)*190;
-    ctx.beginPath(); ctx.arc(bx,by,3.5,0,7); ctx.fillStyle="#fff"; ctx.fill();
-    ctx.strokeStyle="rgba(20,20,20,0.4)"; ctx.lineWidth=1; ctx.stroke();
-    ctx.fillStyle="rgba(20,20,20,0.4)"; ctx.fillText(String(b), bx, by-16);
-  }
-  /* notes flowing toward the line */
-  heroNotes.forEach(function(n){
-    n.d-=dt*n.sp; if(n.d<0){ n.d=1; n.lane=Math.random()*1.15-0.25; }
-    var along=n.lane*len*0.55, dist=n.d*250;
-    var x=cx+dx*along-nx*dist, y=cy+dy*along-ny*dist;
-    var fade=Math.min(1,(1-n.d)*4)*Math.min(1,n.d*9+0.25);
-    ctx.save(); ctx.translate(x,y); ctx.rotate(heroAngle); ctx.globalAlpha=fade*(w<640?0.4:0.8);
-    ctx.fillStyle=n.c;
-    if(n.hold){ roundRect(ctx,-4,-42,8,42,4); }
-    else if(n.c===COLORS.yellow){ ctx.beginPath(); ctx.arc(0,0,6,0,7); ctx.fill(); }
-    else roundRect(ctx,-22,-3.5,44,7,3.5);
-    ctx.restore();
-    if(n.d<0.035){ /* hit flash */
-      ctx.save(); ctx.globalAlpha=(0.035-n.d)/0.035*0.8; ctx.strokeStyle=n.c; ctx.lineWidth=2;
-      ctx.beginPath(); ctx.arc(cx+dx*along, cy+dy*along, 16+(0.035-n.d)*500, 0, 7); ctx.stroke(); ctx.restore();
-    }
-  });
-}
-function roundRect(ctx,x,y,w,h,r){
-  ctx.beginPath();
-  ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
-  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); ctx.fill();
-}
-
-/* ---------- stage canvas: editor preview ---------- */
-var stageCv=document.getElementById("stageCanvas");
-var stageNotes=[], combo=0, score=0, stageT=0, pops=[];
-for(var j=0;j<16;j++) stageNotes.push({line:j%2, lane:(Math.random()*2-1)*0.8, d:Math.random(),
-  sp:0.16+Math.random()*0.12, c:[COLORS.blue,COLORS.pink,COLORS.yellow][j%3], hold:j%6===0});
-function drawStage(dt){
-  if(!stageCv||!visible(stageCv)) return;
-  var s=fitCanvas(stageCv), ctx=s.ctx, w=s.w, h=s.h;
-  stageT+=dt;
-  ctx.clearRect(0,0,w,h);
-  var bg=ctx.createRadialGradient(w/2,h*1.15,60,w/2,h*1.15,w*0.85);
-  bg.addColorStop(0,"#1a2236"); bg.addColorStop(1,"#0c0f16");
-  ctx.fillStyle=bg; ctx.fillRect(0,0,w,h);
-  var lines=[
-    {cx:w*0.5, cy:h*0.62+Math.sin(stageT*0.7)*16, ang:Math.sin(stageT*0.45)*0.16-0.03},
-    {cx:w*0.5, cy:h*0.34+Math.cos(stageT*0.55)*13, ang:Math.cos(stageT*0.38)*0.12+0.02}
-  ];
-  lines.forEach(function(L,li){
-    var dx=Math.cos(L.ang), dy=Math.sin(L.ang), len=w*0.62;
-    ctx.beginPath(); ctx.strokeStyle=li===0?"#e8e4c8":"rgba(232,228,200,0.55)"; ctx.lineWidth=2.5;
-    ctx.moveTo(L.cx-dx*len,L.cy-dy*len); ctx.lineTo(L.cx+dx*len,L.cy+dy*len); ctx.stroke();
-    ctx.fillStyle="rgba(255,255,255,0.5)"; ctx.font="11px 'Noto Sans SC',sans-serif"; ctx.textAlign="center";
-    ctx.fillText("#"+li, L.cx, L.cy-10);
-  });
-  stageNotes.forEach(function(n){
-    n.d-=dt*n.sp;
-    if(n.d<0){
-      n.d=1; n.lane=(Math.random()*2-1)*0.8; n.line=Math.random()<0.6?0:1;
-      combo++; score+=1000+Math.floor(Math.random()*40);
-      var L0=lines[n.line];
-      pops.push({x:L0.cx+Math.cos(L0.ang)*n.lane*w*0.45, y:L0.cy-26, t:0});
-      var cn=document.getElementById("comboNum"), sn=document.getElementById("scoreNum");
-      if(cn) cn.textContent=combo; if(sn) sn.textContent=("0000000"+score).slice(-7);
-    }
-    var L=lines[n.line], dx=Math.cos(L.ang), dy=Math.sin(L.ang), nx=-dy, ny=dx;
-    var along=n.lane*w*0.45, dist=n.d*h*0.55;
-    var x=L.cx+dx*along-nx*dist, y=L.cy+dy*along-ny*dist;
-    ctx.save(); ctx.translate(x,y); ctx.rotate(L.ang);
-    ctx.globalAlpha=Math.min(1,(1-n.d)*5+0.2);
-    ctx.fillStyle=n.c; ctx.shadowColor=n.c; ctx.shadowBlur=6;
-    if(n.hold) roundRect(ctx,-4,-48,8,48,4);
-    else if(n.c===COLORS.yellow){ ctx.beginPath(); ctx.arc(0,0,8,0,7); ctx.fill(); }
-    else roundRect(ctx,-24,-4,48,8,4);
-    ctx.restore();
-  });
-  pops=pops.filter(function(p){ return p.t<0.9; });
-  pops.forEach(function(p){
-    p.t+=dt;
-    ctx.save(); ctx.globalAlpha=Math.max(0,1-p.t/0.9);
-    ctx.fillStyle="#ffd94d"; ctx.font="500 15px 'Noto Sans SC',sans-serif"; ctx.textAlign="center";
-    ctx.fillText("PERFECT", p.x, p.y-p.t*34); ctx.restore();
-  });
-  ctx.fillStyle="rgba(255,255,255,0.45)"; ctx.font="11px 'Noto Sans SC',sans-serif"; ctx.textAlign="left";
-  ctx.fillText(document.documentElement.lang==="en"?"Sample chart  IN Lv.8":"示例谱面  IN Lv.8", 16, h-46);
-}
-
-/* ---------- easing demo ---------- */
-var EASINGS=[
-  ["linear",function(t){return t;}],
-  ["easeOutSine",function(t){return Math.sin(t*Math.PI/2);}],
-  ["easeOutQuad",function(t){return 1-(1-t)*(1-t);}],
-  ["easeOutCubic",function(t){return 1-Math.pow(1-t,3);}],
-  ["easeInOutCubic",function(t){return t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}],
-  ["easeOutExpo",function(t){return t>=1?1:1-Math.pow(2,-10*t);}],
-  ["easeOutBack",function(t){var c=1.70158;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2);}],
-  ["easeOutBounce",function(t){var n=7.5625,d=2.75;
-    if(t<1/d)return n*t*t; if(t<2/d)return n*(t-=1.5/d)*t+0.75;
-    if(t<2.5/d)return n*(t-=2.25/d)*t+0.9375; return n*(t-=2.625/d)*t+0.984375;}],
-  ["easeOutElastic",function(t){if(t===0||t===1)return t;
-    return Math.pow(2,-10*t)*Math.sin((t*10-0.75)*(2*Math.PI/3))+1;}]
-];
-var easeIdx=3, easeT=0;
-var easeCv=document.getElementById("easeCanvas");
-(function(){
-  var box=document.getElementById("easeBtns"); if(!box) return;
-  EASINGS.forEach(function(e,i){
-    var b=document.createElement("button"); b.type="button"; b.textContent=e[0].replace("easeOut","").replace("easeInOut","InOut ");
-    if(i===easeIdx) b.className="on";
-    b.addEventListener("click",function(){
-      easeIdx=i; easeT=0;
-      box.querySelectorAll("button").forEach(function(x){x.classList.remove("on");});
-      b.classList.add("on");
-      document.getElementById("easeName").textContent=e[0];
-    });
-    box.appendChild(b);
-  });
-})();
-function drawEase(dt){
-  if(!easeCv) return;
-  var s=fitCanvas(easeCv), ctx=s.ctx, w=s.w, h=s.h;
-  easeT+=dt; var cycle=(easeT%2.4)/2.4, t=Math.min(1,cycle/0.72);
-  var fn=EASINGS[easeIdx][1];
-  var pad=34, gw=w-pad*2, gh=h-pad*2-26, ox=pad, oy=pad+gh;
-  ctx.clearRect(0,0,w,h);
-  ctx.strokeStyle="#ececec"; ctx.lineWidth=1;
-  for(var i=0;i<=4;i++){
-    ctx.beginPath(); ctx.moveTo(ox,oy-gh*i/4); ctx.lineTo(ox+gw,oy-gh*i/4); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(ox+gw*i/4,oy); ctx.lineTo(ox+gw*i/4,oy-gh); ctx.stroke();
-  }
-  ctx.strokeStyle="#ddd"; ctx.setLineDash([4,4]);
-  ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(ox+gw,oy-gh); ctx.stroke(); ctx.setLineDash([]);
-  /* curve */
-  ctx.beginPath(); ctx.strokeStyle=COLORS.red; ctx.lineWidth=2.5;
-  for(var x=0;x<=60;x++){ var u=x/60, px=ox+gw*u, py=oy-gh*fn(u);
-    if(x===0)ctx.moveTo(px,py); else ctx.lineTo(px,py); }
-  ctx.stroke();
-  /* traveling dot + mini judgment line driven by eased value */
-  var v=fn(t), px2=ox+gw*t, py2=oy-gh*v;
-  ctx.beginPath(); ctx.fillStyle=COLORS.red; ctx.arc(px2,py2,6,0,7); ctx.fill();
-  ctx.beginPath(); ctx.fillStyle="#fff"; ctx.arc(px2,py2,2.4,0,7); ctx.fill();
-  var ly=h-16, lx=ox+gw*Math.max(0,Math.min(1.06,v));
-  ctx.save(); ctx.translate(lx,ly); ctx.rotate((v-0.5)*0.5);
-  ctx.strokeStyle="#141414"; ctx.lineWidth=2.5;
-  ctx.beginPath(); ctx.moveTo(-34,0); ctx.lineTo(34,0); ctx.stroke();
-  ctx.fillStyle=COLORS.blue; roundRect(ctx,-16,-11,32,7,3.5);
-  ctx.restore();
-}
-
-/* master rAF */
-var lastT=performance.now();
-function loop(now){
-  var dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
-  if(!reduced){ drawHero(dt); drawStage(dt); drawEase(dt); updateNeedle(now); }
-  requestAnimationFrame(loop);
-}
-drawEase(0.9);
-if(reduced){ drawHero(0); drawStage(0); }
-else requestAnimationFrame(loop);
-
-/* ---------- typewriter text line ---------- */
-(function(){
-  var el=document.getElementById("typeText"); if(!el) return;
-  var linesAll={zh:["判定线抵达音乐。","小花，也在谱里。","文字逐字出现。"],
-                en:["Lines reach the music.","A flower, in the chart.","Text, typed live."]};
-  if(reduced){ el.textContent=linesAll[window.__lang==="en"?"en":"zh"][0]; return; }
-  var li=0, ci=0, del=false;
-  (function tick(){
-    var lines=linesAll[window.__lang==="en"?"en":"zh"];
-    if(ci>lines[li].length) ci=lines[li].length;
-    var s=lines[li];
-    el.textContent=s.slice(0,ci);
-    var wait=del?42:118;
-    if(!del && ci===s.length){ del=true; wait=1700; }
-    else if(del && ci===0){ del=false; li=(li+1)%lines.length; wait=420; }
-    else ci+=del?-1:1;
-    setTimeout(tick,wait);
-  })();
-})();
-
-/* ---------- flower drag / resize ---------- */
-(function(){
-  var area=document.getElementById("demoArea"), fl=document.getElementById("flower"),
-      handle=document.getElementById("flowerHandle");
-  if(!area||!fl) return;
-  function place(){
-    fl.style.left=Math.max(10,area.clientWidth*0.58)+"px";
-    fl.style.top=Math.max(10,area.clientHeight*0.16)+"px";
-  }
-  place();
-  var drag=null;
-  function down(e,mode){
-    e.preventDefault();
-    drag={mode:mode,x:e.clientX,y:e.clientY,
-      left:fl.offsetLeft,top:fl.offsetTop,size:fl.offsetWidth};
-    if(e.target.setPointerCapture){ try{e.target.setPointerCapture(e.pointerId);}catch(_){} }
-  }
-  fl.addEventListener("pointerdown",function(e){ if(e.target!==handle) down(e,"move"); });
-  handle.addEventListener("pointerdown",function(e){ e.stopPropagation(); down(e,"size"); });
-  window.addEventListener("pointermove",function(e){
-    if(!drag) return;
-    var dx=e.clientX-drag.x, dy=e.clientY-drag.y;
-    if(drag.mode==="move"){
-      fl.style.left=Math.max(0,Math.min(area.clientWidth-fl.offsetWidth,drag.left+dx))+"px";
-      fl.style.top=Math.max(0,Math.min(area.clientHeight-fl.offsetHeight,drag.top+dy))+"px";
-    }else{
-      var size=Math.max(48,Math.min(230,drag.size+Math.max(dx,dy)));
-      fl.style.width=size+"px"; fl.style.height=size+"px";
-    }
-  },{passive:true});
-  window.addEventListener("pointerup",function(){ drag=null; },{passive:true});
-})();
-
-/* ---------- timeline dot strip ---------- */
-(function(){
-  var track=document.getElementById("tlTrack"), range=document.getElementById("tlRange"),
-      L=document.getElementById("tlLeft"), R=document.getElementById("tlRight"),
-      mid=document.getElementById("tlMid"), label=document.getElementById("tlRangeLabel");
-  if(!track) return;
-  var a=0.2, b=0.6; /* fraction of 40 beats */
-  function render(){
-    range.style.left=(a*100)+"%"; range.style.width=((b-a)*100)+"%";
-    L.style.left=(a*100)+"%"; R.style.left=(b*100)+"%";
-    mid.style.left=((a+b)/2*100)+"%";
-    label.textContent=window.__lang==="en" ? "Beat "+(a*40).toFixed(1)+" – "+(b*40).toFixed(1) : "第 "+(a*40).toFixed(1)+" – "+(b*40).toFixed(1)+" 拍";
-  }
-  render(); window.__tlRender=render;
-  var drag=null;
-  function frac(e){ var r=track.getBoundingClientRect();
-    return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)); }
-  function bind(el,mode){
-    el.addEventListener("pointerdown",function(e){
-      e.preventDefault(); e.stopPropagation();
-      drag={mode:mode,start:frac(e),a:a,b:b};
-      if(el.setPointerCapture){ try{el.setPointerCapture(e.pointerId);}catch(_){} }
-    });
-  }
-  bind(L,"l"); bind(R,"r"); bind(mid,"m"); bind(range,"m");
-  window.addEventListener("pointermove",function(e){
-    if(!drag) return;
-    var f=frac(e), d=f-drag.start;
-    if(drag.mode==="l") a=Math.max(0,Math.min(drag.b-0.05,drag.a+d));
-    else if(drag.mode==="r") b=Math.min(1,Math.max(drag.a+0.05,drag.b+d));
-    else{ var len=drag.b-drag.a;
-      a=Math.max(0,Math.min(1-len,drag.a+d)); b=a+len; }
-    render();
-  },{passive:true});
-  window.addEventListener("pointerup",function(){ drag=null; },{passive:true});
-})();
-
-/* ---------- pure mode toggle ---------- */
-(function(){
-  var sw=document.getElementById("pureSwitch"), stage=document.getElementById("pureStage"),
-      label=document.getElementById("pureLabel");
-  if(!sw) return;
-  function upd(){
-    var on=stage.classList.contains("pure"), en=window.__lang==="en";
-    sw.setAttribute("aria-checked",on?"true":"false");
-    label.textContent=en ? (on?"Pure mode: on (empty lines hidden)":"Pure mode: off (empty lines visible)")
-                         : (on?"纯净模式：开（空判定线已隐藏）":"纯净模式：关（空判定线可见）");
-  }
-  window.__pureLabel=upd;
-  sw.addEventListener("click",function(){ stage.classList.toggle("pure"); upd(); });
-})();
-
-/* ---------- judge mini-game ---------- */
-var needle=document.getElementById("needle"), needleMs=0;
-function updateNeedle(now){
-  if(!needle||!visible(needle)) return;
-  needleMs=Math.sin(now/620)*210;
-  var pct=50+needleMs/320*80; /* ±160ms maps to 10%..90% */
-  needle.style.left=pct+"%";
-}
-(function(){
-  var btn=document.getElementById("hitBtn"), res=document.getElementById("judgeResult");
-  if(!btn) return;
-  if(reduced){ res.innerHTML=window.__lang==="en"?"Perfect <small>within ±80ms</small>":"Perfect <small>±80ms 内</small>"; return; }
-  btn.addEventListener("click",function(){
-    var ms=Math.round(needleMs), abs=Math.abs(ms), txt, color;
-    if(abs<=80){ txt="PERFECT"; color="#d9a400"; }
-    else if(abs<=160){ txt="GOOD"; color=COLORS.blue; }
-    else{ txt="MISS"; color=COLORS.red; }
-    res.innerHTML=txt+" <small>"+(ms>0?"+"+ms:ms)+" ms</small>";
-    res.style.color=color;
-    res.animate([{transform:"scale(1.22)"},{transform:"scale(1)"}],
-      {duration:320,easing:"cubic-bezier(.22,1,.36,1)"});
-  });
-})();
-
-/* BPM counter in gallery */
-(function(){
-  var el=document.getElementById("bpmNum"); if(!el||reduced) return;
-  var vals=[128,142,160,175,202,160,142], i=0;
-  setInterval(function(){
-    if(!visible(el)) return;
-    i=(i+1)%vals.length; el.textContent=vals[i];
-  },1400);
-})();
-})();
-</script>
-
-<script>
-/* ---------- 中/EN language toggle ---------- */
-(function(){
-"use strict";
-var D={"谱面编辑器": "Chart Editor", "音符": "Notes", "判定线": "Lines", "插图 / 文字": "Art / Text", "试玩联机": "Play / Online", "更多功能": "More", "开始制谱": "Start charting", "让每一条判定线，": "Let every judgment line", "都抵达音乐。": "reach the music.", "在浏览器里写 Phigros 谱。音符、判定线、图片特效与文字排版，所见即所得——打开网页，就能开始创作。": "Write Phigros charts in your browser. Notes, judgment lines, image effects and text — what you see is what you play. Open the page and start creating.", "打开在线编辑器": "Open the editor", "看看它能做什么 ↓": "See what it does ↓", "导入": "Import", "RPE / 官谱 / PEC": "RPE / Official / PEC", "导出": "Export", "试玩判定": "Playtest", "事件": "Events", "▶ 试玩": "▶ Play", "纯净模式": "Pure mode", "打拍音": "Hit sounds", "倍速 1×": "Speed 1×", "#0 主线": "#0 Main", "#1 副线": "#1 Sub", "图片特效": "Image effects", "「新增插图/特效」生成小花同类的图片特效线，预览点选拖动、拖角调大小。": "“Add art / effect” creates an image-effect line like the flower — click and drag it in the preview, resize by its corner.", "＋ 新增插图/特效": "＋ Add art / effect", "＋ 新增文字线": "＋ Add text line", "BPM / 偏移": "BPM / Offset", "波形与鼓点对齐，逐拍校准。": "Align waveform and beats, calibrated per beat.", "种": " types", "音符类型": "Note types", "缓动曲线": "Easing curves", "判定线事件的每一次运动": "Every motion of a line event", "Perfect 判定窗": "Perfect window", "试玩时分毫不差": "Exact in playtest", "Good 判定窗": "Good window", "超出即 Miss": "Beyond it: Miss", "Notes · 音符": "Notes", "四种音符，": "Four notes,", "各就各位。": "each in place.", "点击放置、吸附对齐到拍。上下侧、判定线归属、流速——每一颗音符都听你的。": "Click to place, snap to the beat. Side, line and speed — every note obeys you.", "点按": "tap", "最基础的一击。落在拍点上，清脆利落。": "The basic hit. Lands on the beat, crisp and clean.", "长按": "hold", "按住不放，尾巴有多长，呼吸就有多长。": "Hold it down — as long as the tail, as long as the breath.", "滑动": "flick", "粉色的一划，方向感拉满。": "A pink swipe, full of direction.", "拖拽": "drag", "黄色圆点成串流过，指尖跟着音乐走。": "Yellow dots stream past; your fingertip follows the music.", "Judgment Lines · 判定线": "Judgment Lines", "判定线会跳舞，": "Lines can dance.", "缓动说了算。": "Easing decides how.", "移动、旋转、透明、流速——每条判定线都有自己的事件轨。29 种缓动曲线，让每一次运动都有性格。点一点下面的曲线，看它怎么动：": "Move, rotate, fade, speed — every line has its own event track. 29 easing curves give each motion its character. Tap a curve below:", "移动": "Move", "判定线在画面中任意漂移、跳跃、巡游。": "Lines drift, jump and roam anywhere on screen.", "旋转": "Rotate", "倾斜、翻转、整圈旋转，谱面立刻有了舞台感。": "Tilt, flip, spin — instant stage presence.", "透明": "Alpha", "淡入淡出，藏起来的线在关键一拍现身。": "Fade in and out; hidden lines appear on the key beat.", "流速": "Speed", "音符忽快忽慢，节奏的张力自己掌控。": "Notes rush and slow; you control the tension.", "当前缓动": "Easing", "· 共 29 种可选": "· 29 to choose from", "Illustration & Text · 插图与文字": "Illustration & Text", "小花能拖，": "Drag the flower.", "文字能选。": "Select the text.", "图片特效和文字都做成了「线」：在预览里直接点选、拖动，拖角调大小；显示时间在音轨的小点条上拉长短。下面这朵小花就可以拖——试试看。": "Image effects and text are “lines”: click, drag and corner-resize them in the preview; set their display time on the dot strip. Try dragging the flower below.", "音轨 · 图片小点条（拖两端调时间，拖中间移位）": "Track · image dot strip (ends = time, middle = move)", "新增插图/特效": "Add art / effect", "和谱里那朵小花同类的图片特效线，可多张。预览点选拖动，大小只能在预览里拖角调整。": "Image-effect lines like the flower, as many as you like. Drag in the preview; size only by the preview corner.", "文字线": "Text lines", "歌词、字幕、逐字显示的台词——点中那行字就能拖，检查器里改内容、起止拍与字号。": "Lyrics, subtitles, typewriter lines — click the text to drag it; edit content, beats and size in the inspector.", "小点条调时间": "Dot-strip timing", "插图在音轨顶部以小点标记显示：拖中间移时间，拖两端拉长短，显示区间一目了然。": "Art shows as dots atop the track: drag the middle to move, the ends to stretch. The span is always clear.", "Playtest · 试玩与联机": "Playtest & Online", "写完就能打，": "Play it right away.", "还能一起打。": "Or play together.", "试玩模式即时判定，联机模式和朋友同场。纯净模式在试玩与联机时默认开启——没有音符的判定线自动隐藏，画面只剩下音乐本身。": "Instant judging in playtest, friends in online mode. Pure mode is on by default in both — lines without notes hide, leaving only the music.", "空判定线隐藏，图片与文字特效保留。拨一下开关看看：": "Empty lines hide; image and text effects stay. Flip the switch:", "纯净，只剩音乐": "Pure — only music", "判定有多准？": "How precise?", "Perfect ±80ms，Good ±160ms。指针扫过时点「击打」，看看你能打多准：": "Perfect ±80ms, Good ±160ms. Hit “Strike” as the needle sweeps past:", "准备…": "Ready…", "击打": "Strike", "More · 更多": "More", "继续往下滑，功能横着走。": "Keep scrolling — features move sideways.", "波形与鼓点": "Waveform & beats", "导入音乐后看波形、听鼓点，音符落在哪一拍，眼睛和耳朵一起确认。": "Import music, see the waveform, hear the beats — eyes and ears agree on every note.", "BPM 与偏移": "BPM & offset", "变速段落逐段设置 BPM，整体偏移微调到毫秒，谱面和音乐严丝合缝。": "Per-section BPM for tempo changes, offset tuned to the millisecond.", "联机模式": "Online mode", "和朋友进入同一场试玩，纯净模式默认开启，只看谱面与彼此的连击。": "Join the same playtest with friends; pure mode on, just the chart and your combos.", "你": "You", "友": "Pal", "导入现成谱面": "Import charts", "RPE、官谱、PEC 都能进来继续改——老谱翻新、官谱研究，接着写就行。": "RPE, official and PEC charts open for editing — revive old charts or study official ones.", "官谱": "Official", "编辑中": "Editing", "导出 .pez": "Export .pez", "写完一键导出 .pez 谱面包，曲绘随包一起走，拿去 Phira 里就能打。": "One click exports a .pez package, artwork included, ready for Phira.", "谱面 + 曲绘": "Chart + art", "现在就开始": "Start now", "不用安装，打开浏览器就是编辑器。你的下一张谱，从一条判定线开始。": "No install — the browser is the editor. Your next chart starts with one line.", "打开编辑器": "Open editor", "Workflow · 流程": "Workflow", "三步，一张谱。": "Three steps, one chart.", "导入或新建": "Import or create", "拖入音乐定 BPM 与偏移，或导入 RPE / 官谱 / PEC 接着改。": "Drop in music to set BPM and offset, or import RPE / official / PEC.", "写音符与事件": "Notes & events", "四种音符落拍，判定线移动旋转，插图与文字点选拖放。": "Four note types on the beat, lines moving and rotating, art and text by drag and drop.", "试玩，导出 .pez": "Playtest, export .pez", "纯净模式下打一遍验收，再导出 .pez 分享给朋友。": "Play it in pure mode to check, then export .pez for friends.", "让每一条判定线": "Let every judgment line", "都抵达音乐": "reach the music", "Phira 谱面编辑器，在浏览器里写 Phigros 谱。": "Phira Chart Editor — write Phigros charts in your browser.", "Phira 谱面编辑器 — 为制谱者而作": "Phira Chart Editor — made for charters", "制谱 · 演奏 · 分享": "Chart · Play · Share", "打开编辑器 ↗": "Open editor ↗"}, A={"Phira 谱面编辑器": "Phira Chart Editor", "编辑器预览动画：判定线旋转，音符落向判定线": "Editor preview animation: judgment lines rotate, notes fall", "关键数字": "Key numbers", "缓动曲线动画演示": "Easing curve demo", "可拖动的插图小花演示": "Draggable flower illustration demo", "纯净模式开关": "Pure mode switch", "更多功能横向画廊": "More features gallery"};
-var SKIP={typeText:1,tlRangeLabel:1,pureLabel:1,judgeResult:1,comboNum:1,scoreNum:1,bpmNum:1,easeName:1,mqTrack:1,heroTitle:1,langBtn:1};
-var nodes=[], attrs=[];
-var walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-var n;
-while(n=walker.nextNode()){
-  var p=n.parentElement;
-  if(!p||p.closest("script,style")) continue;
-  var skip=false, el=p;
-  while(el){ if(el.id&&SKIP[el.id]){skip=true;break;} el=el.parentElement; }
-  if(skip) continue;
-  var t=n.nodeValue.trim();
-  if(t&&D[t]) nodes.push({node:n,zh:n.nodeValue,en:n.nodeValue.replace(t,D[t])});
-}
-document.querySelectorAll("[aria-label]").forEach(function(el){
-  var v=el.getAttribute("aria-label");
-  if(A[v]) attrs.push({el:el,zh:v,en:A[v]});
-});
-var hero=document.getElementById("heroTitle");
-function setHero(lang){
-  if(!hero) return;
-  var html=lang==="en" ? "Charting has<br>never been<br>this simple<span class=\"dot\">.</span>"
-                       : "制谱，从未<br>如此简单<span class=\"dot\">。</span>";
-  hero.innerHTML=html;
-  Array.prototype.slice.call(hero.childNodes).forEach(function(nd){
-    if(nd.nodeType!==3) return;
-    var frag=document.createDocumentFragment();
-    nd.textContent.split("").forEach(function(c){
-      var sp=document.createElement("span"); sp.className="ch"; sp.textContent=c;
-      sp.style.animation="none"; sp.style.opacity="1"; sp.style.transform="none";
-      frag.appendChild(sp);
-    });
-    hero.replaceChild(frag,nd);
-  });
-}
-var lang="zh";
-try{ lang=localStorage.getItem("phira-intro-lang")==="en"?"en":"zh"; }catch(e){}
-function apply(next,save){
-  lang=next; window.__lang=lang;
-  document.documentElement.lang=lang==="en"?"en":"zh-CN";
-  document.title=lang==="en"?"Phira Chart Editor — Charting has never been this simple":"Phira 谱面编辑器 — 制谱，从未如此简单";
-  nodes.forEach(function(o){ o.node.nodeValue=lang==="en"?o.en:o.zh; });
-  attrs.forEach(function(o){ o.el.setAttribute("aria-label",lang==="en"?o.en:o.zh); });
-  setHero(lang);
-  if(window.__buildMarquee) window.__buildMarquee(lang);
-  if(window.__tlRender) window.__tlRender();
-  if(window.__pureLabel) window.__pureLabel();
-  var jr=document.getElementById("judgeResult");
-  if(jr&&/准备|Ready/.test(jr.textContent)) jr.textContent=lang==="en"?"Ready…":"准备…";
-  var z=document.getElementById("langZh"), e=document.getElementById("langEn");
-  if(z&&e){
-    z.style.fontWeight=lang==="zh"?"500":"300"; z.style.color=lang==="zh"?"var(--ink)":"var(--ink2)";
-    e.style.fontWeight=lang==="en"?"500":"300"; e.style.color=lang==="en"?"var(--ink)":"var(--ink2)";
-  }
-  if(save){ try{ localStorage.setItem("phira-intro-lang",lang); }catch(err){} }
+var reduced=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* language */
+var lang="zh"; try{lang=localStorage.getItem("phira-intro-lang")==="en"?"en":"zh";}catch(e){}
+function applyLang(next,save){
+ lang=next; window.__lang=lang;
+ document.documentElement.lang=lang==="en"?"en":"zh-CN";
+ document.title=lang==="en"?"Phira Chart Editor — Write Phigros charts in your browser":"Phira 谱面编辑器 — 在浏览器里，写 Phigros 谱。";
+ document.querySelectorAll("[data-en]").forEach(function(el){
+   if(!el.dataset.zh)el.dataset.zh=el.textContent;
+   el.textContent=lang==="en"?el.dataset.en:el.dataset.zh;
+ });
+ var h=document.getElementById("heroTitle");
+ if(h)h.innerHTML=lang==="en"?'Write <span class="ph">Phigros</span><br>charts, in your browser.':'在浏览器里，<br>写 <span class="ph">Phigros</span> 谱。';
+ var z=document.getElementById("langZh"),e=document.getElementById("langEn");
+ if(z&&e){z.style.fontWeight=lang==="zh"?"500":"300";z.style.color=lang==="zh"?"var(--ink)":"var(--ink2)";
+ e.style.fontWeight=lang==="en"?"500":"300";e.style.color=lang==="en"?"var(--ink)":"var(--ink2)";}
+ if(save)try{localStorage.setItem("phira-intro-lang",lang);}catch(err){}
 }
 var btn=document.getElementById("langBtn");
-if(btn) btn.addEventListener("click",function(){ apply(lang==="en"?"zh":"en",true); });
-apply(lang,false);
+if(btn)btn.addEventListener("click",function(){applyLang(lang==="en"?"zh":"en",true);});
+applyLang(lang,false);
+/* reveal */
+var rvs=document.querySelectorAll(".rv");
+if("IntersectionObserver" in window&&!reduced){
+ var io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting){en.target.classList.add("in");io.unobserve(en.target);}});},{threshold:.12});
+ rvs.forEach(function(el,i){el.style.transitionDelay=((i%3)*0.09)+"s";io.observe(el);});
+}else rvs.forEach(function(el){el.classList.add("in");});
+/* counters */
+function count(el){
+ var target=+el.dataset.count,t0=null;
+ function step(ts){if(!t0)t0=ts;var k=Math.min(1,(ts-t0)/1300);k=1-Math.pow(1-k,3);
+  el.textContent=Math.round(target*k);if(k<1)requestAnimationFrame(step);}
+ reduced?el.textContent=target:requestAnimationFrame(step);
+}
+document.querySelectorAll("[data-count]").forEach(count);
+/* curve line + parallax + progress */
+var svg=document.getElementById("curveSvg"),path=document.getElementById("curvePath"),dot=document.getElementById("curveDot"),
+    word=document.getElementById("outlineWord"),prog=document.getElementById("progress"),hero=document.querySelector(".hero");
+function layout(){
+ var w=hero.clientWidth,h=hero.clientHeight;
+ svg.setAttribute("viewBox","0 0 "+w+" "+h);
+ path.setAttribute("d","M "+(w*0.545)+" -20 C "+(w*0.55)+" "+(h*0.34)+", "+(w*0.62)+" "+(h*0.46)+", "+(w*0.70)+" "+(h*0.60)+" S "+(w*0.86)+" "+(h*0.92)+", "+(w*0.97)+" "+(h+30));
+}
+layout(); addEventListener("resize",layout);
+var ticking=false;
+function frame(){
+ ticking=false;
+ var y=scrollY||0,max=document.documentElement.scrollHeight-innerHeight,
+     p=max>0?Math.min(1,Math.max(0,y/max)):0;
+ prog.innerHTML=String(Math.round(p*100)).padStart(2,"0")+" <b>%</b>";
+ if(reduced)return;
+ var hp=Math.min(1,y/Math.max(1,hero.offsetHeight));
+ if(word)word.style.transform="translateY("+(hp*-90)+"px)";
+ try{
+  var L=path.getTotalLength(),pt=path.getPointAtLength(L*Math.min(1,0.06+hp*0.9));
+  dot.setAttribute("cx",pt.x);dot.setAttribute("cy",pt.y);
+  path.style.strokeDasharray=L;path.style.strokeDashoffset=L*(1-Math.min(1,0.12+hp*0.95));
+ }catch(e){}
+}
+addEventListener("scroll",function(){if(!ticking){ticking=true;requestAnimationFrame(frame);}},{passive:true});
+frame();
 })();
 </script>
-
-
 <!-- ===== Phira 共用账号系统（Supabase 云端版 + PhiraAuth 适配层）开始 ===== -->
 <script>
 /* =====================================================================
@@ -1646,5 +766,22 @@ apply(lang,false);
 </script>
 
 <!-- ===== Phira 共用账号系统结束 ===== -->
+
+<style>
+/* account theme: 深棕黑 + 橙红 */
+.pa-btn{border-color:rgba(243,234,217,.3);color:var(--ink2)}
+.pa-btn:hover{border-color:var(--ink);color:var(--ink)}
+.pa-ava{background:var(--red)}
+.pa-menu{background:#241b15;border-color:var(--line);box-shadow:0 18px 44px rgba(0,0,0,.55)}
+.pa-menu button{color:var(--ink)} .pa-menu button:hover{background:rgba(243,234,217,.07)}
+.pa-card{background:#241b15;border:1px solid var(--line);color:var(--ink)}
+.pa-f input{background:#1a1410;border-color:rgba(243,234,217,.25);color:var(--ink)}
+.pa-f input:focus{border-color:var(--red)}
+.pa-tabs button.on{border-bottom-color:var(--red);color:var(--ink)}
+.pa-go{background:var(--red)}
+.pa-err{background:rgba(228,87,46,.16);color:#ffb59d}
+.pa-ok{background:rgba(90,200,130,.14);color:#9fe8bb}
+@media (max-width:900px){.pa-wrap{margin-left:auto}}
+</style>
 </body>
 </html>
