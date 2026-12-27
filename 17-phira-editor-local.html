@@ -584,7 +584,7 @@ function normalize(ch) {
     if (!L.layers.length) L.layers.push(newLayer());
     for (const n of L.notes) { if (n.e == null) n.e = n.s; if (n.above == null) n.above = true; if (n.speed == null) n.speed = 1; if (n.size == null) n.size = 1; if (n.alpha == null) n.alpha = 255; if (n.fake == null) n.fake = 0; if (n.yo == null) n.yo = 0; if (!('ex' in n)) n.ex = null; }
     L.notes.sort((a, b) => a.s - b.s || a.x - b.x);
-    for (const ly of L.layers) for (const k of PROPS) ly[k].sort((a, b) => a.s - b.s || a.e - b.e);
+    for (const ly of L.layers) for (const k of PROPS.concat(['scaleX', 'scaleY'])) if (ly[k]) ly[k].sort((a, b) => a.s - b.s || a.e - b.e);
   }
 }
 
@@ -910,7 +910,12 @@ function exportRPE(ch) {
       const hasTexF = L.extra && L.extra.Texture && L.extra.Texture !== 'line.png';
       const fxMul = L.texScaleMul || L.txtScaleMul;
       let exX = {};
-      if ((hasTexF || hasText(L)) && fxMul && fxMul !== 1) {   // 图片/文字线缩放倍率：等比缩放原 extended 事件，保留动画；无事件则写常量事件
+      const sly = hasTexF && L.layers[0] && L.layers[0].scaleX ? L.layers[0] : null;
+      if (sly) {
+        const mul = L.texScaleMul || 1, base = L.texScale || 1, ext1 = Object.assign({}, (L.extra && L.extra.extended) || {});
+        for (const [key, arr] of [['scaleXEvents', sly.scaleX], ['scaleYEvents', sly.scaleY || []]]) ext1[key] = (arr.length ? arr : [mkEv(0, 1, base, base)]).map(e => evOut(Object.assign({}, e, { a: e.a * mul, b: e.b * mul })));
+        exX = { extended: ext1 };
+      } else if ((hasTexF || hasText(L)) && fxMul && fxMul !== 1) {   // 图片/文字线缩放倍率：等比缩放原 extended 事件，保留动画；无事件则写常量事件
         const ext0 = (L.extra && L.extra.extended) || {}, mul = fxMul, ext1 = Object.assign({}, ext0);
         for (const k of ['scaleXEvents', 'scaleYEvents']) ext1[k] = (ext0[k] && ext0[k].length) ? ext0[k].map(e => Object.assign({}, e, { start: r6((+e.start || 0) * mul), end: r6((+e.end || 0) * mul) })) : [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: r6((L.texScale || 1) * mul), endTime: [1, 0, 1], linkgroup: 0, start: r6((L.texScale || 1) * mul), startTime: [0, 0, 1] }];
         exX = { extended: ext1 };
@@ -1025,7 +1030,7 @@ const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const KEY = 'phira-chart-editor-v1';
 const GUT = 64, RUL = 22, WAV = 38, HEAD = RUL + WAV;
-const PROP_ZH = { moveX: 'X 位置', moveY: 'Y 位置', rotate: '旋转', alpha: '透明度', speed: '流速' };
+const PROP_ZH = { scaleX: '缩放X', scaleY: '缩放Y', moveX: 'X 位置', moveY: 'Y 位置', rotate: '旋转', alpha: '透明度', speed: '流速' };
 const TYPE_ZH = { 1: '点击 Tap', 2: '长按 Hold', 3: '滑动 Flick', 4: '拖动 Drag' };
 const SNAPS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48];
 const XSNAPS = [[0, '自由'], [5, '5'], [15, '15'], [45, '45'], [75.9375, '1 官谱单位'], [135, '135']];
@@ -1389,7 +1394,8 @@ function hitFx(px, py) {   // 预览画面里点中的特效图（后加的在�
 const isTexLine = L => !!(L && L.extra && L.extra.Texture && L.extra.Texture !== 'line.png');
 function texScaleAt(L, beat) {   // 与 drawTexLine2 相同的当前拍缩放（含编辑器缩放倍率）
   let sx = L.texScale || 1, sy = sx; const ext = L.extra && L.extra.extended;
-  if (ext && (ext.scaleXEvents || ext.scaleYEvents) && L.texScale === L.texScale0) {
+  if (L.layers[0] && L.layers[0].scaleX) { sx = scaleVal(L, 'scaleX', beat); sy = scaleVal(L, 'scaleY', beat); }
+  else if (ext && (ext.scaleXEvents || ext.scaleYEvents) && L.texScale === L.texScale0) {
     const c = exParse(ext), a = exEval(c.sx, beat), b = exEval(c.sy, beat);
     if (a != null) sx = a; if (b != null) sy = b; else if (a != null) sy = a;
   }
@@ -1489,7 +1495,7 @@ function imgApplyFade(L, fin, fout) {
 }
 function imgShiftTime(L, db) {   // 整体移时间：所有事件（含 extended）平移，动画形状不变，大小不变
   if (!db) return;
-  for (const ly of L.layers) for (const k of PROPS) for (const e of ly[k]) { e.s = Math.max(0, e.s + db); if (e.e < BIG) e.e = Math.max(e.s, e.e + db); }
+  for (const ly of L.layers) for (const k of PROPS.concat(SCALE_PROPS)) for (const e of ly[k] || []) { e.s = Math.max(0, e.s + db); if (e.e < BIG) e.e = Math.max(e.s, e.e + db); }
   const ext = L.extra && L.extra.extended;
   if (ext) { for (const k in ext) if (Array.isArray(ext[k])) for (const e of ext[k]) { if (e.startTime) e.startTime = toTri(Math.max(0, fromTri(e.startTime) + db)); if (e.endTime) e.endTime = toTri(Math.max(0, fromTri(e.endTime) + db)); } EXC.delete(ext); }
   const sp = imgSpanOf(L); L.extra.phiraImgSpan = [Math.round((sp.s + db) * 10000) / 10000, Math.round((sp.e + db) * 10000) / 10000];
@@ -1835,7 +1841,7 @@ const xb = x => (x - GUT) / S.ppb + S.viewBeat;
 const laneH = () => cv_tl._h - HEAD;
 const nY = x => S.vert ? HEAD + (x + 675) / 1350 * laneH() : HEAD + (675 - x) / 1350 * laneH();
 const yN = y => S.vert ? (y - HEAD) / laneH() * 1350 - 675 : 675 - (y - HEAD) / laneH() * 1350;
-const rowH = () => laneH() / 5;
+const rowH = () => laneH() / evProps(curLine()).length;
 /* ===================== 声音分析（重复音色代号 / 人声） / 吸附 ===================== */
 S.drum = { marks: [], codes: {}, vocal: [], busy: false, prog: 0, done: false, show: {}, snap: false, tolMs: 60, sens: 'mid' };
 const CODE_COL = ['#ff7a7a', '#7ee787', '#6ab7ff', '#ffd866', '#c792ff', '#ffa657', '#4fe3d4', '#b5e853', '#ff9ec7', '#9db4ff', '#e0b88a', '#8fe0a0'];
@@ -2160,7 +2166,8 @@ function rowDomain(prop) {
   if (D.dom && D.prop === prop) return D.dom;
   if (prop === 'alpha') return [-10, 265];
   let mn = 0, mx = 0;
-  for (const ly of curLine().layers) for (const e of ly[prop]) { mn = Math.min(mn, e.a, e.b); mx = Math.max(mx, e.a, e.b); }
+  for (const ly of curLine().layers) for (const e of ly[prop] || []) { mn = Math.min(mn, e.a, e.b); mx = Math.max(mx, e.a, e.b); }
+  if (isScale(prop)) { mx = Math.max(mx, curLine().texScale || 1, 0.1) * 1.3; return [mn - mx * 0.05, mx]; }
   if (prop === 'moveX') { mn = Math.min(mn, -675); mx = Math.max(mx, 675); }
   if (prop === 'moveY') { mn = Math.min(mn, -450); mx = Math.max(mx, 450); }
   if (mx - mn < 20) { mn -= 10; mx += 10; }
@@ -2169,20 +2176,20 @@ function rowDomain(prop) {
 function evY(prop, v, i, dom) { const rh = rowH(), top = HEAD + i * rh, f = (v - dom[0]) / (dom[1] - dom[0]); return S.vert ? top + 8 + f * (rh - 16) : top + rh - 8 - f * (rh - 16); }
 const LAYER_COL = ['#58b4ff', '#ffb84a', '#b58cff', '#4ad6a0', '#ff6c88'];
 function drawEventsBody(ctx, W, H) {
-  const rh = rowH(), L = curLine(), beat = curBeat();
+  ensureScale(curLine()); const rh = rowH(), L = curLine(), beat = curBeat();
   ctx.save(); ctx.beginPath(); ctx.rect(GUT, HEAD, W - GUT, H - HEAD); ctx.clip();
-  PROPS.forEach((prop, i) => {
+  evProps(L).forEach((prop, i) => {
     const top = HEAD + i * rh, dom = rowDomain(prop);
     if (i % 2 === 0) { ctx.fillStyle = CV.lane2; ctx.fillRect(GUT, top, W - GUT, rh); }
     ctx.strokeStyle = CV.gridS; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(GUT, Math.round(top) + .5); ctx.lineTo(W, Math.round(top) + .5); ctx.stroke();
     if (dom[0] < 0 && dom[1] > 0) { const y = Math.round(evY(prop, 0, i, dom)) + .5; ctx.strokeStyle = CV.grid; ctx.beginPath(); ctx.moveTo(GUT, y); ctx.lineTo(W, y); ctx.stroke(); }
   });
   drawGrid(ctx, W, HEAD, H);
-  PROPS.forEach((prop, i) => {
+  evProps(L).forEach((prop, i) => {
     const dom = rowDomain(prop), top = HEAD + i * rh;
     L.layers.forEach((ly, li) => {
       const col = LAYER_COL[li % LAYER_COL.length], dim = li !== S.layer;
-      for (const e of ly[prop]) {
+      for (const e of ly[prop] || []) {
         const x1 = bx(e.s), big = e.e >= BIG - 1, x2 = big ? W + 40 : bx(e.e);
         if (x2 < GUT - 2 || x1 > W) continue;
         const sel = S.selEv && (S.selEv.ev === e || (MEV.has(S.selEv.ev) && MEV.has(e)));
@@ -2207,8 +2214,8 @@ function drawEventsBody(ctx, W, H) {
 }
 function drawEventLabels(ctx) {
   const rh = rowH(), L = curLine(), beat = curBeat();
-  PROPS.forEach((prop, i) => {
-    const top = HEAD + i * rh, v = sumLayers(L, prop, beat);
+  evProps(L).forEach((prop, i) => {
+    const top = HEAD + i * rh, v = isScale(prop) ? scaleVal(L, prop, beat) : sumLayers(L, prop, beat);
     ctx.fillStyle = CV.text; ctx.font = '11px "Noto Sans SC", sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(PROP_ZH[prop], GUT - 8, top + 6);
     ctx.fillStyle = CV.dim; ctx.font = '10px "JetBrains Mono", monospace'; ctx.fillText(fmtNum(v), GUT - 8, top + 21);
   });
@@ -2224,9 +2231,9 @@ function hitNote(x, y) {
   return null;
 }
 function hitEvent(x, y) {
-  const rh = rowH(), row = Math.floor((y - HEAD) / rh); if (row < 0 || row > 4) return null;
-  const prop = PROPS[row], dom = rowDomain(prop), L = curLine(), cands = [];
-  L.layers.forEach((ly, li) => { for (const e of ly[prop]) cands.push({ e, li }); });
+  const rh = rowH(), row = Math.floor((y - HEAD) / rh); if (row < 0 || row >= evProps(curLine()).length) return null;
+  ensureScale(curLine()); const prop = evProps(curLine())[row], dom = rowDomain(prop), L = curLine(), cands = [];
+  L.layers.forEach((ly, li) => { for (const e of ly[prop] || []) cands.push({ e, li }); });
   cands.sort((p, q) => (q.li === S.layer) - (p.li === S.layer));
   const selE = S.selEv && S.selEv.ev;
   if (selE) { const c = cands.find(c => c.e === selE); if (c) { cands.splice(cands.indexOf(c), 1); cands.unshift(c); } }
@@ -2245,10 +2252,10 @@ function hitEvent(x, y) {
   return null;
 }
 function createEvent(prop, beat) {
-  const L = curLine(), ly = L.layers[S.layer] || L.layers[0], arr = ly[prop];
+  const L = curLine(); ensureScale(L); const ly = isScale(prop) ? L.layers[0] : (L.layers[S.layer] || L.layers[0]), arr = ly[prop];
   const b = Math.max(0, snapB(beat)); let e = b + 1;
   const next = arr.find(x => x.s > b); if (next) e = Math.min(e, next.s); if (e <= b) e = b + 1 / S.snap;
-  let v = evalEvents(arr, b); if (v == null) v = (S.layer === 0 ? (prop === 'alpha' ? 255 : prop === 'speed' ? 10 : 0) : 0);
+  let v = evalEvents(arr, b); if (v == null) v = isScale(prop) ? (L.texScale || 1) : (S.layer === 0 ? (prop === 'alpha' ? 255 : prop === 'speed' ? 10 : 0) : 0);
   const ev = mkEv(b, e, v, v, 1); arr.push(ev); return ev;
 }
 
@@ -2264,10 +2271,10 @@ function setEvSel(list) {
   MEV = new Map(list.map(q => [q.ev, q]));
   S.selEv = list.length ? (S.selEv && MEV.get(S.selEv.ev)) || list[0] : null;
 }
-function allEvents() { const out = []; curLine().layers.forEach((ly, layer) => PROPS.forEach(prop => ly[prop].forEach(ev => out.push({ ev, prop, layer })))); return out; }
+function allEvents() { const out = []; const L = curLine(); ensureScale(L); L.layers.forEach((ly, layer) => evProps(L).forEach(prop => (ly[prop] || []).forEach(ev => out.push({ ev, prop, layer })))); return out; }
 function boxEvents(l, r, t, b) {
   const rh = rowH();
-  return allEvents().filter(q => { const top = HEAD + PROPS.indexOf(q.prop) * rh; return bx(q.ev.e) >= l && bx(q.ev.s) <= r && top + rh - 3 >= t && top + 3 <= b; });
+  return allEvents().filter(q => { const top = HEAD + evProps(curLine()).indexOf(q.prop) * rh; return bx(q.ev.e) >= l && bx(q.ev.s) <= r && top + rh - 3 >= t && top + 3 <= b; });
 }
 function evBatch(fn) { const list = evSel(); if (!list.length) return; pushUndo(); for (const q of list) fn(q.ev, q.prop); touch(); renderInsp(); }
 const evVal = (prop, v) => prop === 'alpha' ? clamp(v, 0, 255) : v;
@@ -2277,7 +2284,8 @@ function pasteEvents() {
   if (!evClip.length) { toast('还没有复制过事件'); return; }
   pushUndo(); const base = Math.min(...evClip.map(c => c.ev.s)), at = Math.max(0, snapB(curBeat())), L = curLine(), out = [];
   for (const c of evClip) {
-    const ev = JSON.parse(JSON.stringify(c.ev)), layer = L.layers[c.layer] ? c.layer : 0, len = ev.e - ev.s; ev.s = ev.s - base + at; ev.e = ev.s + len;
+    if (isScale(c.prop)) { if (!isTexLine(L)) continue; ensureScale(L); }
+    const ev = JSON.parse(JSON.stringify(c.ev)), layer = !isScale(c.prop) && L.layers[c.layer] ? c.layer : 0, len = ev.e - ev.s; ev.s = ev.s - base + at; ev.e = ev.s + len;
     carveEvents(L.layers[layer][c.prop], ev.s, ev.e); L.layers[layer][c.prop].push(ev); out.push({ ev, prop: c.prop, layer });
   }
   S.selEv = null; setEvSel(out); touch(); selChanged(); toast('已粘贴 ' + out.length + ' 个事件（覆盖同时段的旧事件，可撤销）');
@@ -2366,7 +2374,7 @@ function downEvents(x, y, e) {
     D = { k: 'ev' + hit.part, ev: hit.e, prop: hit.prop, dom, orig: { s: hit.e.s, e: hit.e.e, a: hit.e.a, b: hit.e.b }, x0: x, y0: y, undone: false, started: false };
     selChanged(); return;
   }
-  const row = Math.floor((y - HEAD) / rowH()); if (row < 0 || row > 4) return;
+  const row = Math.floor((y - HEAD) / rowH()); if (row < 0 || row >= evProps(curLine()).length) return;
   const now = performance.now(), lc = S.lastEmpty;
   if (!(lc && now - lc.t < 450 && lc.row === row && Math.hypot(x - lc.x, y - lc.y) < 16)) {   // 单击只取消选择，双击才新建
     S.lastEmpty = { t: now, x, y, row };
@@ -2376,8 +2384,8 @@ function downEvents(x, y, e) {
     return;
   }
   S.lastEmpty = null;
-  pushUndo(); const prop = PROPS[row], ev = createEvent(prop, xb(x));
-  S.selEv = { ev, layer: S.layer, prop }; S.selNotes.clear(); touch(); selChanged();
+  pushUndo(); const prop = evProps(curLine())[row], ev = createEvent(prop, xb(x));
+  S.selEv = { ev, layer: isScale(prop) ? 0 : S.layer, prop }; S.selNotes.clear(); touch(); selChanged();
 }
 function onMove(e) {
   const { x, y } = pt(e); M.x = x; M.y = y; M.over = true;
@@ -2399,7 +2407,7 @@ function onMove(e) {
     if (!D.undone) { pushUndo(); D.undone = true; }
     for (const o of D.orig) Object.assign(o.q.ev, { s: o.s, e: o.e, a: o.a, b: o.b });
     if (D.part === 'a' || D.part === 'b') {   // 拖端点：同一种事件的数值一起加减
-      const rh = rowH(), span = D.dom[1] - D.dom[0], dv = (S.vert ? 1 : -1) * (y - D.y0) / (rh - 16) * span * (e.shiftKey ? 0.1 : 1), r = Math.round(dv * 10) / 10;
+      const rh = rowH(), span = D.dom[1] - D.dom[0], dv = (S.vert ? 1 : -1) * (y - D.y0) / (rh - 16) * span * (e.shiftKey ? 0.1 : 1), r = Math.round(dv * 1000) / 1000;
       for (const o of D.orig) if (o.q.prop === D.prop) { o.q.ev.a = evVal(D.prop, o.a + r); o.q.ev.b = evVal(D.prop, o.b + r); }
     } else evShift(D.list, snapB(xb(x), e) - snapB(xb(D.x0), e));
     touch(); return;
@@ -2434,7 +2442,7 @@ function onMove(e) {
     else if (D.k === 'evr') ev.e = Math.max(ev.s, snapB(xb(x), e));
     else {
       const key = D.k === 'eva' ? 'a' : 'b', rh = rowH(), span = D.dom[1] - D.dom[0], dv = (S.vert ? 1 : -1) * (y - D.y0) / (rh - 16) * span * (e.shiftKey ? 0.1 : 1);
-      let v = o[key] + dv; v = D.prop === 'alpha' ? clamp(v, 0, 255) : D.prop === 'speed' ? Math.max(0, v) : v; ev[key] = e.shiftKey ? +v.toFixed(3) : (D.prop === 'rotate' ? +v.toFixed(1) : Math.round(v * 10) / 10);
+      let v = o[key] + dv; v = D.prop === 'alpha' ? clamp(v, 0, 255) : D.prop === 'speed' ? Math.max(0, v) : v; ev[key] = e.shiftKey ? +v.toFixed(3) : (D.prop === 'rotate' ? +v.toFixed(1) : Math.round(v * (isScale(D.prop) ? 1000 : 10)) / (isScale(D.prop) ? 1000 : 10));
     }
     touch(); D.dom = D.dom; return;
   }
@@ -2554,10 +2562,11 @@ function initStageEdit() {
       if (hg) { try { cv_stage.setPointerCapture(e.pointerId); } catch (x) { } if (S.playing) pause();
         TD = { kind: 'texscale', g: hg, origMul: hg.kind === 'line' ? (hg.L.texScaleMul || 1) : hg.f.scale, undone: false }; return; }
     }
-    const r = hitStage(p.x, p.y);
+    const picked = S.tool !== 'tap' && S.tool !== 'hold' && S.tool !== 'flick' && S.tool !== 'drag' && isTexLine(curLine()) && hitTexLine(p.x, p.y) === S.selLine;
+    const r = picked ? null : hitStage(p.x, p.y);
     if (!r) {
       if (S.tool !== 'tap' && S.tool !== 'hold' && S.tool !== 'flick' && S.tool !== 'drag') {
-        const ti = hitFxLine(p.x, p.y);
+        const ti = picked ? S.selLine : hitFxLine(p.x, p.y);
         if (ti >= 0) { const L = S.chart.lines[ti]; try { cv_stage.setPointerCapture(e.pointerId); } catch (x) { } if (S.playing) pause();
           S.selLine = ti; S.selFx = -1; S.selNotes.clear(); S.selEv = null; S.layer = clamp(S.layer, 0, L.layers.length - 1); S.open.texfx = true; S.open.textfx = true; S.itab = 'sel'; syncLineSel(); renderInsp();
           const secEl = document.getElementById(hasText(L) && !hasTex(L) ? 'sec-textfx' : 'sec-texfx'); if (secEl) setTimeout(() => secEl.scrollIntoView({ block: 'nearest' }), 30);
@@ -2830,18 +2839,65 @@ function secLines() {
       h('span', { class: 'hint' }, '事件层 ' + L.layers.length + ' 层（数值叠加）'),
       h('div', { class: 'btnrow' },
         h('button', { onclick: () => { pushUndo(); L.layers.push(newLayer()); S.layer = L.layers.length - 1; touch(); syncLayerSel(); renderInsp(); } }, '加一层'),
-        h('button', { class: 'danger', disabled: L.layers.length < 2, onclick: () => { pushUndo(); L.layers.splice(S.layer, 1); S.layer = Math.max(0, S.layer - 1); S.selEv = null; touch(); syncLayerSel(); renderInsp(); } }, '删当前层')))];
+        h('button', { class: 'danger', disabled: L.layers.length < 2, onclick: () => { pushUndo(); const [gone] = L.layers.splice(S.layer, 1); if (gone.scaleX) { L.layers[0].scaleX = gone.scaleX; L.layers[0].scaleY = gone.scaleY; } S.layer = Math.max(0, S.layer - 1); S.selEv = null; touch(); syncLayerSel(); renderInsp(); } }, '删当前层')))];
   return sec('lines', '判定线（' + ch.lines.length + '）', body, true);
 }
 function pickTexFile(cb) {   // 选一张图片并登记到 LTEX（同名不同图自动加前缀），回调文件名
   pickFile('image/*', async file => { try { let nm = safeName(file.name); if (!/\.(png|jpe?g|webp)$/i.test(nm)) nm += '.png'; if (nm === 'line.png') nm = 'fx_line.png';
     while (LTEX[nm] && LTEX[nm].blob.size !== file.size) nm = 'fx_' + nm; await addLineTex(nm, file); cb(nm, file); } catch (e) { toast('失败：' + e.message); } });
 }
+/* 图片特效线的删除与移动 */
+async function removeImageLine(i) {
+  const L = S.chart.lines[i]; if (!L) return;
+  if (L.notes.length && !await ask('这条图片线上还有 ' + L.notes.length + ' 个音符，会一起删除。确定吗？', '删除')) return;
+  const at = S.chart.lines.indexOf(L); if (at < 0) return;
+  pushUndo(); S.chart.lines.splice(at, 1);
+  if (!S.chart.lines.length) S.chart.lines.push(defaultLine('判定线 0'));
+  for (const l of S.chart.lines) { if (l.father === at) l.father = -1; else if (l.father > at) l.father--; }
+  S.selNotes.clear(); S.selEv = null; touch(); selectLine(clamp(at - 1, 0, S.chart.lines.length - 1)); toast('已删除图片（可撤销）');
+}
+function moveImageBy(L, dx, dy) {   // 整条移动轨迹平移（保留动画）
+  pushUndo(); const d = texWorldToLocal(L, dx, dy); texTranslate(L, texMoveOrig(L), d[0], d[1]); touch(); renderInsp();
+}
+function movePad(move, center) {
+  const b = (t, f) => h('button', { onclick: f }, t);
+  return h('div', { class: 'btnrow' }, b('← 左移', () => move(-50, 0)), b('右移 →', () => move(50, 0)), b('↑ 上移', () => move(0, 50)), b('下移 ↓', () => move(0, -50)), b('移到中心', center));
+}
+
+/* ===== 图片线的缩放：放进第 1 层的 scaleX / scaleY，和其它事件一样在“事件”页编辑 ===== */
+const SCALE_PROPS = ['scaleX', 'scaleY'];
+const isScale = p => p === 'scaleX' || p === 'scaleY';
+const evProps = L => isTexLine(L) ? PROPS.concat(SCALE_PROPS) : PROPS;
+function ensureScale(L) {   // 第一次进事件页时，把原有的缩放事件搬进来
+  if (!isTexLine(L)) return; const ly = L.layers[0]; if (ly.scaleX) return;
+  const ext = L.texScale === L.texScale0 ? ((L.extra && L.extra.extended) || {}) : {};
+  const cv = arr => (arr || []).map(e => {
+    const o = mkEv(Math.min(fromTri(e.startTime), BIG), Math.min(fromTri(e.endTime), BIG), +e.start || 0, +e.end || 0, e.easingType || 1), ex = {};
+    for (const k of ['bezier', 'bezierPoints', 'easingLeft', 'easingRight', 'linkgroup']) if (e[k] !== undefined) ex[k] = Array.isArray(e[k]) ? e[k].slice() : e[k];
+    if (Object.keys(ex).length) o.ex = ex; return o;
+  }).sort((a, b) => a.s - b.s || a.e - b.e);
+  ly.scaleX = cv(ext.scaleXEvents);
+  ly.scaleY = cv(ext.scaleYEvents && ext.scaleYEvents.length ? ext.scaleYEvents : ext.scaleXEvents);
+}
+function scaleVal(L, prop, beat) { const v = evalEvents(L.layers[0][prop] || [], beat); return v == null ? (L.texScale || 1) : v; }
+function fxToLine(i) {   // 固定图片 → 图片线（才能做运动和定时显示）
+  const f = (S.chart.fx || [])[i]; if (!f) return;
+  pushUndo();
+  const L = fxLines({ fx: [f] })[0], end = Math.max(8, Math.ceil(lastBeat(S.chart)), S.music && S.music.dur ? Math.ceil(cache().tm.s2b(S.music.dur - offSec())) : 0);
+  const ly = L.layers[0]; for (const key of ['moveX', 'moveY', 'rotate', 'alpha']) ly[key][0].e = end;
+  L.name = '插图 ' + f.name.replace(/\.[^.]+$/, ''); delete L.extra.phiraFx; L.extra.phiraImgSpan = [0, end];
+  S.chart.fx.splice(i, 1); S.selFx = -1; S.chart.lines.push(L); S.open.texfx = true; S.itab = 'sel'; touch(); selectLine(S.chart.lines.length - 1); toast('已转为图片线，可以在事件页编辑运动了');
+}
+
 function secTexFx() {   // 选中图片特效线（Texture 判定线）时的编辑区
   const ch = S.chart, L = curLine(); if (!isTexLine(L)) return null;
   const beat = curBeat(), sc = texScaleAt(L, beat), lx = sumLayers(L, 'moveX', beat), ly = sumLayers(L, 'moveY', beat);
   const body = [h('p', { class: 'hint' }, '插图/图片特效线 #' + S.selLine + '「' + L.name + '」：在预览画面用选择工具直接点图片即可选中，拖动整体平移（保留原动画）。')];
   if (LTEX[L.extra.Texture]) body.push(h('img', { src: LTEX[L.extra.Texture].url, style: 'height:56px;max-width:100%;object-fit:contain;border-radius:4px;background:#222' }));
+  body.push(movePad((dx, dy) => moveImageBy(L, dx, dy), () => moveImageBy(L, -sumLayers(L, 'moveX', curBeat()), -sumLayers(L, 'moveY', curBeat()))),
+    h('div', { class: 'btnrow' }, h('button', { class: 'danger', onclick: () => removeImageLine(S.selLine) }, '删除这张图片')));
+  body.push(h('div', { class: 'btnrow' }, h('button', { class: 'prim', onclick: () => { ensureScale(L); setTab('events'); renderInsp(); toast('在音轨里双击空白处新建事件，和判定线一样编辑'); } }, '在“事件”页编辑运动')),
+    h('p', { class: 'hint' }, '事件页里有 X 位置、Y 位置、旋转、透明度、缩放X、缩放Y。' + (L.texScaleMul && L.texScaleMul !== 1 ? '缩放事件的数值还要再乘拖角倍率 ' + fmtNum(L.texScaleMul) + '。' : '')));
   body.push(fld('贴图文件', inText(L.extra.Texture, v => { v = safeName(v); if (!v) return; pushUndo(); L.extra.Texture = v; touch(); renderInsp(); })));
   body.push(h('div', { class: 'btnrow' },
     h('button', { onclick: () => pickTexFile(nm => { pushUndo(); L.extra.Texture = nm; touch(); renderInsp(); toast('已替换图片：' + nm); }) }, '替换图片…'),
@@ -3167,18 +3223,31 @@ function secFx() {
     L.extra = { Texture: 'line.png', zOrder: 2, extended: { textEvents: [{ bezier: 0, bezierPoints: [0, 0, 0, 0], easingLeft: 0, easingRight: 1, easingType: 1, end: txt, endTime: toTri(b + 4), linkgroup: 0, start: txt.slice(0, 1), startTime: toTri(b) }], scaleXEvents: constEv(1), scaleYEvents: constEv(1) } };
     ch.lines.push(L); S.open.textfx = true; S.itab = 'sel'; touch(); selectLine(ch.lines.length - 1); toast('已新增文字线，可在预览画面里点选拖动'); } }, '新增文字线…');
   const body = [h('p', { class: 'hint' }, '「新增插图/特效」生成和小花同类的图片特效线（可多张）：预览点选拖动、拖角调大小，音轨顶部图片小点条拖动移时间/拖两端拉长短。「新增文字线」和字幕同类。固定图片是旧式全程显示，预览拖角调大小。'), chips,
-    h('div', { class: 'btnrow' }, h('button', { class: 'prim', onclick: tapSetup }, '跟唱打点对时间'), h('button', { onclick: recognizeLyrics }, '自动识别歌词（实验）'), h('button', { onclick: pasteFromClipboard }, '一键粘贴歌词'),
-      h('button', { onclick: () => pickFile('.lrc,.txt,text/plain', async f => pasteLyrics(decodeLyrics(await f.arrayBuffer()))) }, '导入歌词文件…'),
-      h('button', { onclick: () => lyricsDialog('') }, '手动输入…')),
     h('div', { class: 'btnrow' }, addLine, add, addText, f ? h('button', { class: 'danger', onclick: () => { pushUndo(); ch.fx.splice(S.selFx, 1); S.selFx = Math.min(S.selFx, ch.fx.length - 1); touch(); renderInsp(); } }, '删除') : null)];
+  ch.lines.forEach((l, i) => {
+    if (!isTexLine(l)) return;
+    body.push(h('div', { class: 'btnrow' },
+      h('button', { class: i === S.selLine ? 'prim' : '', onclick: () => { S.selFx = -1; S.open.texfx = true; selectLine(i); } }, '图片线 #' + i + ' ' + l.extra.Texture),
+      h('button', { class: 'danger', onclick: () => removeImageLine(i) }, '删除')));
+  });
   if (f) {
+    body.push(movePad((dx, dy) => { pushUndo(); f.x += dx; f.y += dy; touch(); renderInsp(); }, () => { pushUndo(); f.x = 0; f.y = 0; touch(); renderInsp(); }));
+    body.push(h('div', { class: 'btnrow' }, h('button', { class: 'prim', onclick: () => fxToLine(S.selFx) }, '转为图片线（可在事件页编辑运动）')));
     const up = (k, lo, hi) => v => { pushUndo(); f[k] = clamp(v, lo, hi); touch(); };
     body.push(h('img', { src: LTEX[f.name] ? LTEX[f.name].url : '', style: 'height:40px;max-width:100%;object-fit:contain;border-radius:4px;background:#222' }),
       fld('位置 X', inNum(f.x, up('x', -2000, 2000), { step: 10 })), fld('位置 Y', inNum(f.y, up('y', -2000, 2000), { step: 10 })),
       fld('透明度 0–1', inNum(f.alpha, up('alpha', 0, 1), { step: 0.05 })), fld('旋转 (度)', inNum(f.rot || 0, up('rot', -360, 360), { step: 5 })),
-      h('button', { onclick: () => { pushUndo(); f.x = 0; f.y = 0; touch(); renderInsp(); } }, '回到画面中心'));
+);
   }
-  return sec('fx', '图片特效（' + ch.fx.length + '）', body, true);
+  return sec('fx', '图片特效（' + (ch.fx.length + ch.lines.filter(isTexLine).length) + '）', body, true);
+}
+function secLyric() {
+  return sec('lyric', '歌词', [
+    h('p', { class: 'hint' }, '识别、粘贴、导入或手动输入歌词，会生成一条“歌词”文字线；之后可以用跟唱打点对时间。'),
+    h('div', { class: 'btnrow' }, h('button', { class: 'prim', onclick: tapSetup }, '跟唱打点对时间'), h('button', { onclick: recognizeLyrics }, '自动识别歌词（实验）'), h('button', { onclick: pasteFromClipboard }, '一键粘贴歌词'),
+      h('button', { onclick: () => pickFile('.lrc,.txt,text/plain', async f => pasteLyrics(decodeLyrics(await f.arrayBuffer()))) }, '导入歌词文件…'),
+      h('button', { onclick: () => lyricsDialog('') }, '手动输入…'))
+  ], true);
 }
 function secMeta() {
   const m = S.chart.meta, ar = [[16 / 9, '16:9'], [3 / 2, '3:2'], [4 / 3, '4:3'], [2, '2:1'], [21 / 9, '21:9']];
@@ -3225,10 +3294,105 @@ function secAssets() {
 }
 function secKeys() {
   const rows = KEY_ROWS;
-  return sec('keys', '快捷键', h('dl', { class: 'keys' }, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)])), false);
+  return sec('keys', '快捷键', [h('div', { class: 'btnrow' }, h('button', { onclick: showGuide }, '重新打开新手引导')), h('dl', { class: 'keys' }, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)]))], false);
 }
+/* ===== 进入引导：两个问题 → 生成制谱说明 ===== */
+function guideSteps(first, theory) {
+  const out = [];
+  out.push(['准备音乐', first
+    ? '打开下方“音乐曲绘”页，导入一首歌。第一张谱建议选节奏清楚、速度不太快、1–2 分钟的歌。'
+    : '在“音乐曲绘”页导入音乐和曲绘，或用顶部“导入”打开已有谱面包。']);
+  out.push(['对好节拍', theory
+    ? '在“BPM”页填曲子的 BPM，有变速就添加变速点；在“谱面信息”页用偏移（毫秒）把第 1 拍对到强拍上。三连音段落把吸附改成三分系。'
+    : 'BPM 就是每分钟敲多少下：跟着歌拍手，一分钟拍的次数就是它。填到“BPM”页后播放，打开打击音试放几个键；如果整体偏早或偏晚，到“谱面信息”页调偏移。']);
+  if (!theory) out.push(['认识“拍”和“吸附”', '你拍一下手就是 1 拍，通常 4 拍为一组，每组第 1 拍最重。“吸附 1/4 拍”表示把 1 拍切成 4 格，音符会自动对齐格子。刚开始用 1/1 和 1/2 就够了。']);
+  if (first) {
+    out.push(['认识音符', 'Tap：点一下。Hold：按住，拖它的末端改长度。Drag：手指碰到就行。Flick：滑一下。']);
+    out.push(['放下第一个音符', '左上角选“音符”，再选 Tap，在左侧轨道上点一下。放错了点撤销；长按可以复制、粘贴、删除。横向位置代表音符落在判定线的哪里。']);
+    out.push(['先做简单的', theory
+      ? '先只用 Tap 跟鼓点和主旋律：主歌多用 1 拍、半拍，副歌再加密。同一时刻最多两个键（两只手）。'
+      : '先只在听得最清楚的鼓点上放 Tap，一小段一小段做。同一时刻最多两个键，相邻的键别离太远。']);
+    out.push(['边做边试', '按播放看效果，听打击音是否和音乐对得上；难的地方把倍速调低。勾选“试玩模式”自己打一遍。']);
+    out.push(['偷个懒', '顶部“自动制谱”可以先生成一版，再按自己的感觉删改。判定线动画先别急，熟了再到“事件”页做。']);
+  } else {
+    out.push(['排键', theory
+      ? '按乐句分层：鼓组定骨架，主旋律和人声决定重点。重拍用双押，滑音、镲片适合 Flick 和 Drag；相似乐句用镜像或平移做呼应。'
+      : '每 4 拍当一组设计手型，重复的旋律用相似排键；重音用双押或 Flick，密集处用 Drag 缓解。']);
+    out.push(['判定线演出', '切到“事件”页双击空白处新建事件，编辑移动、旋转、透明度和流速；也可以用“曲线运动”页一次生成。图片特效同样在“事件”页编辑。']);
+    out.push(['检查与导出', '用“声音分析”页找重复音色和人声位置，试玩确认手感和可读性，最后在顶部“导出”。']);
+  }
+  if (first) out.push(['保存', '编辑器会自动保存。做好后点顶部“导出”得到谱面文件。']);
+  return out;
+}
+function showGuide() {
+  if (document.getElementById('pgGuide')) return;
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const css = el('style', null, `
+#pgGuide{position:fixed;inset:0;z-index:9999;overflow:hidden;background:linear-gradient(160deg,#23262b 0%,#0c0d10 50%,#000 100%);color:#eef1f6}
+#pgGuide .bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#pgGuide .bg span{position:absolute;display:block;border-radius:4px}
+#pgGuide .card{position:absolute;inset:0;overflow:auto;display:flex;box-sizing:border-box;padding:calc(32px + env(safe-area-inset-top)) 24px calc(32px + env(safe-area-inset-bottom))}
+#pgGuide .page{margin:auto;width:min(760px,100%)}
+#pgGuide h2{margin:0 0 12px;font-size:clamp(28px,5vw,44px);line-height:1.3}
+#pgGuide .sub{margin:0 0 28px;opacity:.65;font-size:16px}
+#pgGuide .row{display:flex;gap:16px;flex-wrap:wrap}
+#pgGuide button{font:inherit;cursor:pointer;border-radius:16px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:inherit;padding:16px 20px;height:auto;transition:transform .2s ease,background .2s ease}
+#pgGuide button:active{transform:scale(.95)}
+#pgGuide .row button{flex:1;min-width:140px;font-size:22px;min-height:72px}
+#pgGuide button.main{background:#eef1f6;color:#141821;font-weight:700}
+#pgGuide .link{border:0;background:none;opacity:.6;padding:10px 0;margin-top:18px;font-size:14px}
+#pgGuide .step{display:flex;gap:14px;margin:0 0 20px}
+#pgGuide .step i{flex:none;width:30px;height:30px;border-radius:50%;background:#d7dade;color:#14171b;font-style:normal;font-weight:700;font-size:14px;line-height:30px;text-align:center}
+#pgGuide .step b{display:block;margin-bottom:4px;font-size:18px}
+#pgGuide .step span{font-size:15px;line-height:1.7;opacity:.8}`);
+  const root = el('div'); root.id = 'pgGuide';
+  const card = el('div', 'card'), page = el('div', 'page'), bg = el('div', 'bg');
+  card.appendChild(page); root.append(css, bg, card); document.body.appendChild(root);
+  let busy = false, closing = false;
+  // 用 Web Animations API 播放，不受页面里“关闭过渡/动画”样式的影响
+  const ease = 'cubic-bezier(.22,1,.36,1)';
+  const anim = (node, frames, opt) => node.animate ? node.animate(frames, Object.assign({ easing: ease, fill: 'backwards' }, opt)) : null;
+  const enter = () => Array.from(page.children).forEach((c, i) => anim(c, [{ opacity: 0, transform: 'translateY(56px) scale(.96)' }, { opacity: c.classList.contains('link') ? .6 : 1, transform: 'none' }], { duration: 750, delay: 120 + i * 110 }));
+  const close = () => {
+    if (closing) return; closing = true;
+    try { localStorage.setItem('phira-guide-v2', '1'); } catch (e) { }
+    anim(root, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.08)' }], { duration: 550, fill: 'forwards' });
+    setTimeout(() => root.remove(), 560);
+  };
+  const btn = (text, cls, fn) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+  const show = build => {
+    busy = true;
+    const out = anim(page, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-120px)' }], { duration: 320, fill: 'forwards', easing: 'ease-in' });
+    setTimeout(() => {
+      if (out) out.cancel();
+      page.textContent = ''; build(); card.scrollTop = 0; enter(); busy = false;
+    }, 320);
+  };
+  const ask = (no, title, next, yes = '是', nope = '不是') => () => {
+    const row = el('div', 'row');
+    row.append(btn(yes, '', () => { if (!busy) next(true); }), btn(nope, '', () => { if (!busy) next(false); }));
+    page.append(el('p', 'sub', '问题 ' + no + ' / 2'), el('h2', null, title), el('p', 'sub', '我们会按你的回答生成制谱说明'), row, btn('跳过', 'link', close));
+  };
+  const q1 = ask(1, '是否是第一次制谱？', first => show(ask(2, '你是否了解乐理（音乐知识）？', theory => show(result(first, theory)), '了解', '不了解')));
+  const result = (first, theory) => () => {
+    page.append(el('h2', null, first ? '从零做出第一张谱' : '进阶制谱指南'), el('p', 'sub', (first ? '新手' : '有经验') + ' · ' + (theory ? '懂乐理' : '不需要乐理基础')));
+    guideSteps(first, theory).forEach(([t, d], i) => {
+      const s = el('div', 'step'), body = el('div');
+      body.append(el('b', null, t), el('span', null, d)); s.append(el('i', null, String(i + 1)), body); page.appendChild(s);
+    });
+    const row = el('div', 'row'); row.append(btn('重新回答', '', () => { if (!busy) show(q1); }), btn('开始制谱', 'main', close)); page.appendChild(row);
+  };
+  q1();
+  anim(root, [{ opacity: 0 }, { opacity: 1 }], { duration: 600 });
+  enter();
+}
+{   // 等页面加载完再弹出，避免动画在加载卡顿时就放完
+  const start = () => setTimeout(() => { let done = false; try { done = localStorage.getItem('phira-guide-v2') === '1'; } catch (e) { } if (!done) showGuide(); }, 500);
+  if (document.readyState === 'complete') start(); else addEventListener('load', start);
+}
+
 /* 预览下方的检查器：按页签分组，一次只显示一组，组内按高度自动分栏 */
-const ITABS = [['sel', '选中', ['sel', 'texfx', 'textfx']], ['line', '判定线', ['lines', 'motion']], ['fx', '图片与素材', ['fx', 'assets']], ['chart', '谱面信息', ['meta', 'bpm']], ['tool', '分析与快捷键', ['drums', 'keys']]];
+const ITABS = [['sel', '选中', ['sel', 'texfx', 'textfx']], ['line', '判定线', ['lines']], ['motion', '曲线运动', ['motion']], ['fx', '图片特效', ['fx']], ['lyric', '歌词', ['lyric']], ['assets', '音乐曲绘', ['assets']], ['chart', '谱面信息', ['meta']], ['bpm', 'BPM', ['bpm']], ['drums', '声音分析', ['drums']], ['keys', '快捷键', ['keys']]];
 function layoutInsp(el, secs) {
   const sig = S.selNotes.size ? 'n' : S.selEv ? 'e' : '';
   if (sig && sig !== S.itabSig) S.itab = 'sel';        // 刚选中了音符或事件：跳到“选中”页
@@ -3241,7 +3405,7 @@ function layoutInsp(el, secs) {
 }
 function renderInsp() {
   const el = $('#insp'), sc = el.scrollTop;
-  layoutInsp(el, [secSel(), secTexFx(), secTextFx(), secLines(), secFx(), secMeta(), secBpm(), secMotion(), secAssets(), secDrums(), secKeys()].filter(Boolean)); el.scrollTop = sc;
+  layoutInsp(el, [secSel(), secTexFx(), secTextFx(), secLines(), secFx(), secLyric(), secMeta(), secBpm(), secMotion(), secAssets(), secDrums(), secKeys()].filter(Boolean)); el.scrollTop = sc;
 }
 
 /* ===================== 顶栏 / 工具栏同步 ===================== */
