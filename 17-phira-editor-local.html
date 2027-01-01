@@ -6368,7 +6368,7 @@ window.__phiraEditorBridge = {
     const fills = [];
     for (let a = 0; a <= list[list.length - 1].b; a += 16) {
       const hot = list.filter(g => g.b >= a && g.b < a + 16 && g.climax).length;
-      if (hot >= 16) fills.push(a + 14);
+      if (+opt.motion !== 1 && hot >= (+opt.motion === 3 ? 10 : 16)) fills.push(a + 14);
     }
     let free = 0, lastAccent = -9, dir = 1, turn = 0, fi = 0;
     for (const g of list) {
@@ -6381,8 +6381,8 @@ window.__phiraEditorBridge = {
       }
       if (g.b < free) continue;
       const strong = g.n > 1 || g.flick || g.kick || Math.abs(g.b - Math.round(g.b)) < 1e-6;
-      const every = g.climax ? 1 : 2;                       // 最短间隔（拍）
-      if (!strong || g.b - lastAccent < every - 1e-6) continue;
+      const every = (g.climax ? 1 : 2) * ({ 1: 2, 3: 0.5 }[opt.motion] || 1);   // 最短间隔（拍），强度越高越密
+      if (!(strong || +opt.motion === 3) || g.b - lastAccent < every - 1e-6) continue;
       const amp = (g.climax ? 1 : 0.55) * k;
       if (g.n > 1 || g.flick) { push('rotate', g.b, len, 7 * amp * dir, 4); dir = -dir; }
       else if (turn++ % 3 === 2) { push('rotate', g.b, len, 4 * amp * dir, 4); dir = -dir; }
@@ -6408,7 +6408,7 @@ window.__phiraEditorBridge = {
     const to = (prop, b, from) => layer[prop].push(mkEv(+b.toFixed(4), +(b + len).toFixed(4), from, 0, 4));
     for (const g of [...at.values()].sort((p, q) => p.b - q.b)) {
       if (g.b < introHoldBeats(opt)) continue;   // 开头静止期表演/背景线不闪不顶
-      const every = Math.max(len, g.climax ? 1 : 2);
+      const every = Math.max(len, (g.climax ? 1 : 2) * ({ 1: 2, 3: 0.5 }[opt.motion] || 1));
       if (!(g.strong || g.n > 1) || g.b - last < every - 1e-6) continue;
       last = g.b;
       const who = turn++ % 3, big = g.n > 1;
@@ -7907,6 +7907,75 @@ window.__phiraEditorBridge = {
       }
     });
   }
+  // 判定线运动强度：按倍数放大/缩小偏离原位的幅度。放大时不超过 lim（原本就更大的保持原值），免得键飞出屏幕
+  function scaleMotion(L, k, lim) {
+    L.layers.forEach((layer, li) => {
+      for (const prop of ['moveX', 'moveY', 'rotate']) {
+        const evs = layer[prop];
+        if (!evs || !evs.length) continue;
+        const home = li ? 0 : evs[0].a, max = lim ? lim[prop] : Infinity;
+        const f = v => { const d = v - home, x = Math.min(Math.abs(d * k), Math.max(Math.abs(d), max)); return Math.round((home + Math.sign(d) * x) * 10) / 10; };
+        layer[prop] = evs.map(e => mkEv(e.s, e.e, f(e.a), f(e.b), e.ease));
+      }
+    });
+  }
+  /* ---------- 主线多方向：高潮乐句里短暂换到上方(倒打)/左侧/右侧，每段约 5 秒以内；
+     切换约 0.5 秒，过渡时不留键。竖线时按键沿线收窄到 0.8 倍，避免顶到屏幕上下边。 ---------- */
+  function applyDirections(L, notes, opt, end) {
+    const mode = +opt.direction || 0, info = { count: 0, removed: 0 };
+    if (!mode) return { notes, info };
+    const spb = 60 / opt.bpm, q = v => Math.round(v * 4) / 4;
+    const len = Math.max(4, Math.floor(5.6 / spb / 4) * 4), tr = Math.max(0.5, q(0.5 / spb)), pad = q(0.12 / spb) || 0.25;
+    const gapMin = Math.max(len + tr * 2, 14 / spb), maxN = Math.max(1, Math.round(end * spb / 35));
+    const cand = [];
+    for (let b = 8; b + len + tr + 4 / spb < end; b += 4) {
+      if (b * spb < 10) continue;
+      const inside = notes.filter(n => n.beat >= b && n.beat < b + len);
+      if (inside.length) cand.push({ b, w: inside.filter(n => n.climax).length * 3 + inside.length });
+    }
+    const picked = [];
+    for (const c of cand.sort((x, y) => y.w - x.w || x.b - y.b)) {
+      if (picked.length >= maxN) break;
+      if (picked.every(p => Math.abs(p - c.b) >= len + gapMin)) picked.push(c.b);
+    }
+    picked.sort((x, y) => x - y);
+    const DIRS = { top: { moveX: 0, moveY: 285, rotate: 180 }, left: { moveX: -430, moveY: 0, rotate: -90 }, right: { moveX: 430, moveY: 0, rotate: 90 } };
+    const order = mode === 1 ? ['top'] : ['top', 'left', 'right'];
+    const windows = [], narrow = [];
+    picked.forEach((b, i) => {
+      const dir = order[(i + ((opt.seed || 0) % order.length)) % order.length], to = DIRS[dir];
+      const a = b - tr, e = b + len, z = e + tr;
+      for (const prop of ['moveX', 'moveY', 'rotate']) {
+        L.layers.forEach((layer, li) => {
+          const evs = layer[prop];
+          if (!evs || (li && !evs.length)) return;
+          const va = li ? 0 : evalEvents(evs, a), vz = li ? 0 : evalEvents(evs, z);
+          const out = [];
+          for (const ev of evs) {
+            if (ev.e <= a || ev.s >= z) { out.push(ev); continue; }
+            if (ev.s < a) out.push(mkEv(ev.s, a, ev.a, va, ev.ease));
+            if (ev.e > z) out.push(mkEv(z, ev.e, vz, ev.b, ev.ease));
+          }
+          if (li) out.push(mkEv(a, z, 0, 0, 1));   // 叠加层这段归零，不和换向打架
+          else {
+            const home = prop === 'moveY' ? -285 : 0, v0 = va == null ? home : va, v1 = vz == null ? home : vz;
+            out.push(mkEv(a, b, v0, to[prop], 6), mkEv(b, e, to[prop], to[prop], 1), mkEv(e, z, to[prop], v1, 6));
+          }
+          layer[prop] = out.sort((x, y) => x.s - y.s);
+        });
+      }
+      windows.push([a, b + pad], [e - pad, z + pad]);
+      if (dir !== 'top') narrow.push([b, e]);
+      info.count++;
+    });
+    const kept = [];
+    for (const n of notes) {
+      const tail = n.type === 2 ? Math.max(n.endBeat, n.beat + 0.5) : n.beat;
+      if (windows.some(([x, y]) => n.beat < y && tail >= x && (n.beat >= x || tail > x))) { info.removed++; continue; }
+      kept.push(narrow.some(([x, y]) => n.beat >= x && n.beat < y) ? Object.assign({}, n, { x: Math.round(n.x * 0.8) }) : n);
+    }
+    return { notes: kept, info };
+  }
   function applyNotes(notes, opt) {
     const ch = S.chart;
     pushUndo();
@@ -7939,24 +8008,49 @@ window.__phiraEditorBridge = {
       const pulse = pulseLayer(notes, opt);
       if (pulse.rotate.length || pulse.moveY.length) main.layers.push(pulse);
     }
-    if (!append) for (const side of [-1, 1]) {
+    const motion = opt.motion == null ? 2 : +opt.motion, deco = !append && motion > 0 && opt.style !== 'practice';
+    // 不要表演线时清掉旧的；观赏专用的加线每次都重建
+    if (!append) ch.lines = ch.lines.filter(L => L.notes.length || !(deco ? /^背景线·观赏/ : /^(表演线|背景线)/).test(L.name || ''));
+    if (deco) for (const side of [-1, 1]) {
       const nm = '表演线·' + (side < 0 ? '左' : '右');
       let P = ch.lines.find(L => L.name === nm);
       if (!P) { P = defaultLine(nm, 0); ch.lines.push(P); }
       P.notes = []; P.extra = Object.assign({}, P.extra, { zOrder: 0 }); // 与打谱线同层、在曲绘之上，低透明但可见
       P.layers = [perfLayer(plan, 0, side), bgPulse(notes, opt, 0, side)];
     }
-    if (!append) for (const [nm, pair, side, z] of [['背景线·横扫上', 1, 1, -2], ['背景线·横扫下', 1, -1, -2],
+    if (deco) for (const [nm, pair, side, z] of [['背景线·横扫上', 1, 1, -2], ['背景线·横扫下', 1, -1, -2],
                                        ['背景线·斜扫左', 2, -1, -3], ['背景线·斜扫右', 2, 1, -3]]) {
       let B = ch.lines.find(L => L.name === nm);
       if (!B) { B = defaultLine(nm, 0); ch.lines.push(B); }
       B.notes = []; B.extra = Object.assign({}, B.extra, { zOrder: z });
       B.layers = [perfLayer(plan, pair, side), bgPulse(notes, opt, pair, side)];
     }
+    if (deco && opt.style === 'show') {   // 观赏：另加 8 条背景表演线，换两套编排，和原来那组错开
+      let i = 0;
+      for (const add of [101, 211]) {
+        const plan2 = perfPlan(Object.assign({}, opt, { seed: (opt.seed || 1) + add }), totalBeats, notes);
+        for (const pair of [1, 2]) for (const side of [-1, 1]) {
+          const B = defaultLine('背景线·观赏' + (++i), 0); ch.lines.push(B);
+          B.notes = []; B.extra = Object.assign({}, B.extra, { zOrder: -4 });
+          B.layers = add === 101 ? [perfLayer(plan2, pair, side), bgPulse(notes, opt, pair, side)] : [perfLayer(plan2, pair, side)];
+        }
+      }
+    }
     if (!append) {
       const spb = 60 / opt.bpm, dur = S.music && S.music.buffer ? S.music.buffer.duration : 0;
       const end = +(dur ? Math.max(1, (dur - (opt.offset || 0) / 1000) / spb) : totalBeats).toFixed(3);
       const back = Math.max(1, Math.round(1.2 / spb * 4) / 4);   // 约 1.2 秒归位
+      const k = [0, 0.5, 1, 1.7][motion];
+      if (k !== 1) {
+        scaleMotion(main, k, { moveX: 220, moveY: 90, rotate: 22 });
+        // 表演线必须留在键区外，只减弱不放大；背景线在键后面，可以放大
+        for (const L of ch.lines) {
+          if (/^表演线/.test(L.name || '')) scaleMotion(L, Math.min(k, 1));
+          else if (/^背景线/.test(L.name || '')) scaleMotion(L, k);
+        }
+      }
+      const turned = applyDirections(main, notes, opt, end);
+      notes = turned.notes; opt.dirInfo = turned.info;
       settleLayers(main, end, back, 255);
       for (const L of ch.lines) if (/^(表演线|背景线)/.test(L.name || '')) settleLayers(L, end, back);
     }
@@ -8143,12 +8237,104 @@ window.__phiraEditorBridge = {
     };
   }
 
+  /* 开头二次对音：安静段的自适应阈值太灵敏，底噪也会被当成起音。
+     这里只认明显的频谱突变：对得上的键挪到起音上，附近什么声音都没有的键删掉。 */
+  function clearPeaks(buffer, until) {
+    const sr = buffer.sampleRate, N = 1024, hop = 256, F = fftInit(N), chs = [];
+    for (let c = 0; c < Math.min(2, buffer.numberOfChannels); c++) chs.push(buffer.getChannelData(c));
+    const len = Math.min(buffer.length, Math.ceil((until + 2) * sr)), nf = Math.floor(len / hop);
+    const win = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)));
+    const re = new Float32Array(N), im = new Float32Array(N), prev = new Float32Array(N / 2), flux = new Float32Array(nf);
+    for (let f = 0; f < nf; f++) {
+      const o = f * hop - N / 2;
+      for (let i = 0; i < N; i++) { let v = 0; const k = o + i; if (k >= 0 && k < len) for (const d of chs) v += d[k]; re[i] = v / chs.length * win[i]; im[i] = 0; }
+      fftRun(F, re, im);
+      for (let i = 0; i < N / 2; i++) { const m = Math.log1p(20 * Math.hypot(re[i], im[i])); if (f && m > prev[i]) flux[f] += m - prev[i]; prev[i] = m; }
+    }
+    const peaks = [], W = Math.round(0.5 * sr / hop), R = Math.max(2, Math.round(0.046 * sr / hop));
+    for (let f = 1; f < nf; f++) {
+      let top = true;
+      for (let j = Math.max(0, f - R); j <= Math.min(nf - 1, f + R); j++) if (flux[j] > flux[f]) { top = false; break; }
+      if (!top) continue;
+      const seg = Array.from(flux.subarray(Math.max(0, f - W), Math.min(nf, f + W))).sort((a, b) => a - b);
+      const med = seg[seg.length >> 1], mean = seg.reduce((a, b) => a + b, 0) / seg.length;
+      const sd = Math.sqrt(seg.reduce((a, b) => a + (b - mean) * (b - mean), 0) / seg.length);
+      if (flux[f] > med + sd) peaks.push({ t: f * hop / sr, s: flux[f] / (med + sd) });
+    }
+    return peaks;
+  }
+  function alignOpening(notes, buffer, opt) {
+    if (!notes.length || !buffer) return notes;
+    const spb = 60 / opt.bpm, off = (opt.offset || 0) / 1000, sec = b => b * spb + off;
+    const hot = notes.find(n => n.climax);
+    const until = Math.min(30, Math.max(12, hot ? sec(hot.beat) : 30));   // 开头 = 第一段高潮之前
+    const peaks = clearPeaks(buffer, until), groups = new Map();
+    for (const n of notes) { if (!groups.has(n.beat)) groups.set(n.beat, []); groups.get(n.beat).push(n); }
+    const out = []; let lastT = -9, lastBeat = null;
+    for (const beat of [...groups.keys()].sort((a, b) => a - b)) {
+      const g = groups.get(beat), t = sec(beat);
+      if (t >= until) { out.push(...g); continue; }
+      let best = null, val = 0;
+      for (const p of peaks) { const d = Math.abs(p.t - t); if (d <= 0.1 && p.s / (1 + d / 0.05) > val) { val = p.s / (1 + d / 0.05); best = p; } }
+      if (!best) continue;
+      let b = Math.abs(best.t - t) <= 0.03 ? beat : Math.max(0, Math.round((best.t - off) / spb * 12) / 12);
+      if (b === lastBeat || sec(b) - lastT < 0.12) continue;
+      for (const n of g) { out.push(Object.assign(n, { beat: b, endBeat: n.type === 2 ? Math.max(n.endBeat, b + 0.5) : b })); }
+      lastBeat = b; lastT = sec(b);
+    }
+    return out;
+  }
+
   /* ---------- 面板 UI ---------- */
+  const AUTO_FULL_CSS = `
+  .overlay.auto-full-ov{padding:0;background:var(--bg)}
+  .overlay.auto-full-ov>.modal.auto-full{width:100%!important;max-width:none!important;height:100%!important;height:100dvh!important;max-height:none!important;border:0;border-radius:0;padding:0;gap:0;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);box-shadow:none;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC",system-ui,sans-serif}
+  .modal.auto-full>h3{display:none}
+  .wz-top{flex:none;display:grid;grid-template-columns:88px minmax(0,1fr) 88px;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 8px}
+  .modal.auto-full .wz-top button{background:none!important;border:0!important;box-shadow:none!important;color:var(--mute);font-size:15px;min-height:44px;padding:0 8px;cursor:pointer}
+  .modal.auto-full .wz-top button:disabled{opacity:.3}
+  .wz-track{justify-self:center;width:min(260px,100%);height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+  .wz-track i{display:block;height:100%;width:0;background:var(--fg);border-radius:2px}
+  .modal.auto-full>.modal-body{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;display:flex!important;flex-direction:column;flex-wrap:nowrap;padding:24px 22px;gap:0!important}
+  .wz-page{margin:auto;width:min(640px,100%);display:flex;flex-direction:column;gap:12px}
+  .wz-page>*{margin:0;flex:none}
+  .wz-title{font-size:clamp(28px,4.6vw,40px);font-weight:600;line-height:1.25;letter-spacing:-.01em;text-align:center;color:var(--fg)}
+  .wz-sub{font-size:15px;line-height:1.6;color:var(--mute);text-align:center;margin-bottom:18px!important}
+  .modal.auto-full button.wz-opt{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:auto;min-height:68px;padding:14px 20px;text-align:left;white-space:normal;border-radius:18px;border:1.5px solid var(--line);background:var(--panel);color:var(--fg);box-shadow:none;cursor:pointer}
+  .wz-opt b{display:block;font-size:17px;font-weight:600}
+  .wz-opt small{display:block;margin-top:3px;font-size:13px;line-height:1.5;color:var(--mute)}
+  .wz-opt em{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line2);box-sizing:border-box}
+  .modal.auto-full button.wz-opt.on{border-color:var(--fg);background:var(--panel2)}
+  .wz-opt.on em{border:7px solid var(--fg)}
+  .wz-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .modal.auto-full .wz-seg button{height:52px;border-radius:16px;border:1.5px solid var(--line);background:var(--panel);color:var(--fg);font-size:18px;font-weight:600;box-shadow:none}
+  .modal.auto-full .wz-seg button.on{border-color:var(--fg);background:var(--fg);color:var(--bg)}
+  .wz-card{border-radius:18px;background:var(--panel);border:1px solid var(--line);padding:6px 18px}
+  .wz-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:56px;font-size:15px;color:var(--fg)}
+  .wz-row+.wz-row{border-top:1px solid var(--line)}
+  .wz-row>span:first-child{flex:none;color:var(--mute)}
+  .modal.auto-full .wz-row input[type=number]{width:130px;height:44px;font-size:17px;text-align:right}
+  .modal.auto-full .wz-row input[type=range]{flex:1;min-width:0;min-height:44px;accent-color:var(--fg)}
+  .modal.auto-full .wz-row input[type=checkbox]{width:24px;height:24px;accent-color:var(--fg)}
+  .wz-big{text-align:center;font-size:56px;font-weight:200;line-height:1.15;color:var(--fg);font-variant-numeric:tabular-nums}
+  .modal.auto-full button.wz-sum{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:52px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;font-size:15px;color:var(--fg);cursor:pointer;text-align:right}
+  .modal.auto-full button.wz-sum+button.wz-sum{border-top:1px solid var(--line)}
+  .wz-sum span{flex:none;color:var(--mute)}
+  .wz-sum b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .modal.auto-full button.wz-link{background:none!important;border:0!important;box-shadow:none!important;color:var(--mute);font-size:14px;min-height:44px;align-self:center;cursor:pointer}
+  .wz-page .hint{text-align:center;font-size:13px;line-height:1.6}
+  .modal.auto-full>.modal-act{flex:none;display:flex;justify-content:center;margin:0;border:0;padding:10px 22px calc(18px + env(safe-area-inset-bottom))}
+  .modal.auto-full>.modal-act button{width:min(360px,100%);min-height:52px;border-radius:26px;font-size:17px;font-weight:600;border:0;background:var(--fg)!important;color:var(--bg)!important;box-shadow:none;cursor:pointer}
+  .modal.auto-full>.modal-act button:disabled{opacity:.3}
+  .modal.auto-full button:not(:disabled):active{transform:scale(.97)}
+  @media(max-width:560px){.wz-top{grid-template-columns:72px minmax(0,1fr) 72px}.wz-sub{margin-bottom:8px!important}}
+  @media(max-height:620px){.modal.auto-full>.modal-body{padding-top:8px}.wz-sub{margin-bottom:4px!important}.modal.auto-full button.wz-opt{min-height:56px;padding:10px 18px}}`;
+  const STYLES = [['practice', '练习', '画面干净：判定线只轻微动，没有表演线'], ['standard', '标准', '判定线和表演线适中'], ['show', '观赏', '更多表演线，判定线动得更厉害']];
   let cache = { music: null, an: null, est: null };
   function openAuto() {
     const opt = {
       theme: 'mix', diff: 'IN', level: DIFF.IN.lv[2], target: 0, targetTouched: false,
-      mode: 'overwrite', drag: '2', seed: Math.floor(Math.random() * 1e9),
+      mode: 'overwrite', drag: '2', motion: '2', style: 'standard', direction: '0', seed: Math.floor(Math.random() * 1e9),
       bpm: (S.chart.bpm[0] && S.chart.bpm[0].bpm) || 120, offset: S.chart.meta.offset || 0
     };
     if (cache.an && cache.music === S.music && cache.est) { opt.bpm = cache.est.bpm; opt.offset = cache.est.offset; }   // 重新打开面板时沿用估算值，不退回默认 120
@@ -8268,8 +8454,7 @@ window.__phiraEditorBridge = {
         return;
       }
       if (!opt.targetTouched) { opt.target = defaultTarget(); if (targetIn) targetIn.value = opt.target; }
-      stats.textContent = '鼓点 ' + cache.an.onsets.length + ' 个 · 时长 ' + cache.an.duration.toFixed(1) + 's · BPM ' + opt.bpm +
-        ' · ' + THEMES[opt.theme].name + ' / ' + opt.diff + ' Lv.' + opt.level + ' · 预计约 ' + opt.target + ' 键（音符不碰左右边界）';
+      stats.textContent = '分析完成 · ' + fmtTime(cache.an.duration).slice(0, 5) + ' · BPM ' + opt.bpm;
     };
     const analyze = async (ctx) => {
       if (!S.music) { toast('请先导入音乐'); return false; }
@@ -8291,12 +8476,10 @@ window.__phiraEditorBridge = {
         if (token.cancelled) throw cancelledError();
         cache.an = an; cache.music = S.music; cache.est = est;
         opt.bpm = est.bpm; opt.offset = est.offset;
-        const bi = body.querySelector('#autoBpm'), oi = body.querySelector('#autoOff');
-        if (bi) bi.value = opt.bpm; if (oi) oi.value = opt.offset;
+        bpmIn.value = opt.bpm; offIn.value = opt.offset;
         updStats();
         if (!ctx) {
           setProg(1, '分析音乐 · 完成');
-          toast('分析完成：BPM 约 ' + opt.bpm + '，鼓点 ' + cache.an.onsets.length + ' 个');
           setTimeout(() => { if (!job) setProg(null); }, 650);
         }
         return true;
@@ -8311,15 +8494,16 @@ window.__phiraEditorBridge = {
         if (ctx) throw e;
         return false;
       } finally {
-        if (own) endJob();
+        if (own) { endJob(); render(); }
       }
     };
     const importBtn = h('button', { onclick: () => {
       pickFile('audio/*,.mp3,.ogg,.wav,.flac,.m4a', f => {
+        const before = S.music;
         handleFiles([f]);
-        stats.textContent = '正在导入音乐，解码完成后点「分析音乐」。';
+        stats.textContent = '正在导入音乐，解码完成后自动分析。';
         const iv = setInterval(() => {
-          if (S.music && S.music.buffer) { clearInterval(iv); cache = { music: null, an: null, est: null }; render(); analyze(); }
+          if (S.music && S.music.buffer && S.music !== before) { clearInterval(iv); cache = { music: null, an: null, est: null }; render(); analyze(); }
         }, 500);
         setTimeout(() => clearInterval(iv), 30000);
       });
@@ -8343,28 +8527,97 @@ window.__phiraEditorBridge = {
     targetIn.addEventListener('input', () => { const x = parseFloat(targetIn.value); opt.targetTouched = x > 0; opt.target = x > 0 ? clampN(Math.round(x), 10, 20000) : 0; });
     const bpmIn = inNum(opt.bpm, v => { opt.bpm = clampN(v, 40, 300); updStats(); }, { step: 0.5, min: 40, max: 300 }); bpmIn.id = 'autoBpm';
     const offIn = inNum(opt.offset, v => { opt.offset = v; }, { step: 1 }); offIn.id = 'autoOff';
-    function render() {
-      const vocalBox = h('input', { type: 'checkbox' }); vocalBox.checked = opt.vocal !== false;
-      vocalBox.addEventListener('change', () => { opt.vocal = vocalBox.checked; });
-      body.replaceChildren(
-        h('label', { class: 'chk' }, vocalBox, ' 人声每个字加键'),
-        h('div', { class: 'btnrow' }, importBtn,
-          h('button', { disabled: !(S.music && S.music.buffer), onclick: analyze },
-            cache.an && cache.music === S.music ? '重新分析音乐' : '分析音乐')),
-        stats, progWrap,
-        fld('主题', themeSel),
-        fld('难度', diffSel),
-        fld('定数', h('div', { class: 'btnrow', style: 'align-items:center' }, levelRange, levelLab)),
-        fld('音符大概数', targetIn),
-        fld('黄键（Drag）比例', inSel([['0', '无'], ['1', '5%–10%'], ['2', '10%–20%'], ['3', '20% 以上']], String(opt.drag), v => { opt.drag = v; })),
-        fld('落谱方式', inSel([['overwrite', '覆盖现有音符'], ['append', '追加（只加音符，沿用现有 BPM 和判定线）']], opt.mode, v => { opt.mode = v; })),
-        fld('BPM', bpmIn),
-        fld('Offset（毫秒）', offIn),
-        h('p', { class: 'hint' }, '生成方式：用 5 张参考谱学出的打分模型挑落键时刻；默认键数随定数变化；快速连打排成 Drag 串，重音放双押，延音放长条，乐句尾和重音放 Flick；左右手交替、按 8 拍换走位；避免叠键；长条期间不放 Tap。双指最多同时 2 个。EZ、HD 有密度上限，键数要得太高时给不满。生成后可撤销、可试玩。')
-      );
-      syncLevel(); updStats();
+    /* ---- 分步向导：一屏只问一件事 ---- */
+    const STEPS = ['music', 'style', 'level', 'theme', 'drag', 'motion', 'direction', 'detail', 'review'];
+    let step = 0, fromReview = false, turning = false;
+    const page = h('div', { class: 'wz-page' });
+    const bar = h('i');
+    const backBtn = h('button', { type: 'button', onclick: () => { if (fromReview) go(STEPS.length - 1, -1); else go(step - 1, -1); } }, '‹ 上一步');
+    const nextBtn = h('button', { type: 'button', onclick: () => go(fromReview ? STEPS.length - 1 : step + 1, 1) }, '继续');
+    body.append(page);
+    const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // 用 Web Animations API：不受页面里关闭过渡/动画的样式影响
+    const anim = (node, frames, o) => (!still() && node.animate) ? node.animate(frames, Object.assign({ easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }, o)) : null;
+    const enter = dir => Array.from(page.children).forEach((c, i) => anim(c, [{ opacity: 0, transform: 'translateX(' + (dir * 36) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: i * 35 }));
+    function go(n, dir) {
+      if (turning || job || n < 0 || n >= STEPS.length) return;
+      if (n === STEPS.length - 1) fromReview = false;
+      turning = true;
+      const out = anim(page, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(' + (-dir * 28) + 'px)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
+      setTimeout(() => { if (out) out.cancel(); step = n; render(); body.scrollTop = 0; enter(dir); turning = false; }, out ? 160 : 0);
     }
-    render();
+    // 单选题：点一下选中，停一瞬间自动进入下一屏
+    const choices = (list, cur, set) => {
+      const btns = list.map(([k, name, desc]) => h('button', { type: 'button', class: 'wz-opt' + (String(cur) === String(k) ? ' on' : ''), 'aria-pressed': String(String(cur) === String(k)),
+        onclick: ev => {
+          if (turning || job) return;
+          set(k);
+          btns.forEach(b => { const me = b === ev.currentTarget; b.classList.toggle('on', me); b.setAttribute('aria-pressed', String(me)); });
+          setTimeout(() => go(fromReview ? STEPS.length - 1 : step + 1, 1), 200);
+        } }, h('span', null, h('b', null, name), desc ? h('small', null, desc) : ''), h('em')));
+      return btns;
+    };
+    const head = (t, sub) => [h('h2', { class: 'wz-title' }, t), h('p', { class: 'wz-sub' }, sub)];
+    const row = (label, ctl) => h('label', { class: 'wz-row' }, h('span', null, label), ctl);
+    const DRAG = [['0', '不要黄键', '全部用点击、长条和滑键'], ['1', '少量', '约 5%–10%'], ['2', '适中', '约 10%–20%'], ['3', '很多', '20% 以上']];
+    const MOTION = [['0', '关闭', '判定线不动'], ['1', '轻微', '小幅移动和倾斜'], ['2', '标准', '跟着段落起伏'], ['3', '强烈', '大幅移动和旋转']];
+    const TURN = [['0', '关闭', '判定线一直在下方'], ['1', '仅倒打', '偶尔移到上方，键从下往上'], ['2', '四个方向', '下、上、左、右穿插，每段只有几秒']];
+    const nameOf = (list, k) => (list.find(x => String(x[0]) === String(k)) || [0, ''])[1];
+    function render() {
+      const id = STEPS[step];
+      bar.style.width = ((step + 1) / STEPS.length * 100) + '%';
+      backBtn.style.visibility = step ? '' : 'hidden';
+      nextBtn.style.display = id === 'review' ? 'none' : '';
+      if (genBtn) genBtn.style.display = id === 'review' ? '' : 'none';
+      nextBtn.disabled = id === 'music' && !S.music;
+      nextBtn.textContent = fromReview ? '完成' : '继续';
+      const ready = cache.an && cache.music === S.music;
+      let nodes;
+      if (id === 'music') {
+        importBtn.className = S.music ? 'wz-link' : 'wz-opt';
+        importBtn.textContent = S.music ? '换一首' : '导入音乐…';
+        nodes = [...head(S.music ? '就用这首歌' : '先选一首歌', S.music ? (S.music.name || '已导入的音乐') : '支持 mp3、ogg、wav、flac、m4a'), importBtn,
+          S.music && !ready ? h('button', { type: 'button', class: 'wz-link', disabled: !S.music.buffer || !!job, onclick: analyze }, '分析音乐') : '',
+          stats, progWrap];
+      } else if (id === 'style') {
+        nodes = [...head('想要什么风格？', '决定判定线和表演线有多热闹'),
+          ...choices(STYLES, opt.style, k => { opt.style = k; opt.motion = { practice: '1', standard: '2', show: '3' }[k]; })];
+      } else if (id === 'level') {
+        const big = h('div', { class: 'wz-big' }, 'Lv.' + opt.level);
+        levelRange.oninput = () => { big.textContent = 'Lv.' + (+levelRange.value); };
+        const seg = h('div', { class: 'wz-seg' }, Object.keys(DIFF).map(k => h('button', { type: 'button', class: opt.diff === k ? 'on' : '',
+          onclick: () => { if (job) return; opt.diff = k; opt.level = DIFF[k].lv[2]; render(); } }, k)));
+        nodes = [...head('难度多高？', '键数会跟着定数走，也可以自己填'), seg, big,
+          h('div', { class: 'wz-card' }, row('定数', levelRange), row('音符大概数', targetIn))];
+      } else if (id === 'theme') {
+        nodes = [...head('用几根手指？', '决定最多同时按几个键'),
+          ...choices(Object.keys(THEMES).map(k => [k, THEMES[k].name, THEMES[k].desc]), opt.theme, k => { opt.theme = k; })];
+      } else if (id === 'drag') {
+        nodes = [...head('黄键放多少？', 'Drag 手指碰到就算，能缓解密集处'), ...choices(DRAG, opt.drag, k => { opt.drag = k; })];
+      } else if (id === 'motion') {
+        nodes = [...head('判定线动多大？', '已按风格预选，可以改'), ...choices(MOTION, opt.motion, k => { opt.motion = k; })];
+      } else if (id === 'direction') {
+        nodes = [...head('要换打击方向吗？', '换向的瞬间不放键'), ...choices(TURN, opt.direction, k => { opt.direction = k; })];
+      } else if (id === 'detail') {
+        const vocal = h('input', { type: 'checkbox' }); vocal.checked = opt.vocal !== false;
+        vocal.addEventListener('change', () => { opt.vocal = vocal.checked; });
+        const modeSel = inSel([['overwrite', '覆盖现有音符'], ['append', '追加到现有谱面']], opt.mode, v => { opt.mode = v; });
+        nodes = [...head('最后的细节', '拿不准就保持默认'),
+          h('div', { class: 'wz-card' }, row('人声每个字加键', vocal), row('落谱方式', modeSel), row('BPM', bpmIn), row('Offset（毫秒）', offIn))];
+      } else {
+        const item = (label, value, to) => h('button', { type: 'button', class: 'wz-sum', onclick: () => { if (job) return; fromReview = true; go(to, -1); } }, h('span', null, label), h('b', null, value + ' ›'));
+        nodes = [...head('准备好了', '点任意一项可以回去修改'),
+          h('div', { class: 'wz-card' },
+            item('音乐', (S.music && S.music.name) || '未导入', 0), item('风格', nameOf(STYLES, opt.style), 1),
+            item('难度', opt.diff + ' Lv.' + opt.level + (opt.target || defaultTarget() ? ' · 目标 ' + (opt.target || defaultTarget()) + ' 键' : ''), 2),
+            item('手指', THEMES[opt.theme].name, 3), item('黄键', nameOf(DRAG, opt.drag), 4),
+            item('判定线运动', nameOf(MOTION, opt.motion), 5), item('打击方向', nameOf(TURN, opt.direction), 6),
+            item('细节', (opt.mode === 'append' ? '追加' : '覆盖') + (opt.vocal !== false ? ' · 人声加键' : ''), 7)),
+          seedBtn, ready ? '' : stats, progWrap];
+      }
+      syncLevel(); updStats();
+      page.replaceChildren(...nodes.filter(Boolean));
+    }
     genBtn = h('button', { class: 'prim', onclick: async () => {
       if (job) return;
       if (!S.music) { toast('请先导入音乐'); stats.textContent = '尚未导入音乐：先点「导入音乐」。'; return; }
@@ -8384,9 +8637,10 @@ window.__phiraEditorBridge = {
           if (S.chart.bpm.length > 1 || b0 < 40 || b0 > 300) throw new Error('追加模式只支持单一 BPM（40–300）的谱面');
           run.bpm = b0; run.offset = S.chart.meta.offset || 0;
         }
-        const notes = await generate(cache.an, run,
+        const made = await generate(cache.an, run,
           (v, stage) => setProg(0.25 + v * 0.67, stage), token);
         if (token.cancelled) throw cancelledError();
+        const notes = alignOpening(made, S.music.buffer, run);
         if (!notes.length) throw new Error('没有生成音符，检查 BPM 或换一首音乐');
         setProg(0.94, '落谱 · 写入判定线');
         await yieldUI();
@@ -8404,9 +8658,11 @@ window.__phiraEditorBridge = {
         closeModal();
         const ui = fxUi; fxUi = null;
         ui.done({
-          subtitle: run.diff + ' Lv.' + run.level + ' · 共 ' + r.added + ' 个音符',
+          subtitle: STYLES.find(t => t[0] === run.style)[1] + '谱 · ' + run.diff + ' Lv.' + run.level + ' · 共 ' + r.added + ' 个音符',
           types: [[r.byType[1], 'Tap'], [r.byType[2], 'Hold'], [r.byType[3], 'Flick'], [r.byType[4], 'Drag']],
-          note: r.skipped ? '追加时跳过了 ' + r.skipped + ' 个重叠的键' : '',
+          note: [r.skipped ? '追加时跳过了 ' + r.skipped + ' 个重叠的键' : '',
+            run.dirInfo && run.dirInfo.count ? '主线换向 ' + run.dirInfo.count + ' 段，过渡处少放了 ' + run.dirInfo.removed + ' 个键' : '',
+            run.target && r.added < run.target * 0.85 ? '目标 ' + run.target + ' 键：按这首歌和当前手法排不满' : ''].filter(Boolean).join('；'),
           onPlay: () => { const t = $('#tTest'); if (t && !t.checked) { t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true })); } seek(0); play(); },
           onUndo: () => { undo(); toast('已撤销本次生成'); }
         });
@@ -8423,10 +8679,18 @@ window.__phiraEditorBridge = {
         endJob();
       }
     } }, '生成谱面');
-    seedBtn = h('button', { onclick: () => { if (!job) { opt.seed = Math.floor(Math.random() * 1e9); toast('已换随机种子，生成会是另一版'); } } }, '换一版');
+    seedBtn = h('button', { type: 'button', class: 'wz-link', onclick: () => { if (!job) { opt.seed = Math.floor(Math.random() * 1e9); toast('已换随机种子，生成会是另一版'); } } }, '换一版排法');
     footerCancelBtn = h('button', { onclick: () => { if (job) cancelJob(); else closeModal(); } }, '取消');
-    const box = openModal('自动制谱', body, [footerCancelBtn, seedBtn, genBtn]);
-    box.classList.add('wide');
+    const box = openModal('自动制谱', body, [nextBtn, genBtn], true);   // 误触不关闭，只能点「取消」
+    box.classList.add('wide', 'auto-full');
+    box.insertBefore(h('div', { class: 'wz-top' }, backBtn, h('div', { class: 'wz-track' }, bar), footerCancelBtn), box.firstChild);
+    footerCancelBtn.type = 'button';
+    bar.style.transition = 'width .45s cubic-bezier(.22,1,.36,1)';
+    render(); enter(1);
+    box.parentElement.classList.add('auto-full-ov');
+    if (!document.getElementById('autoFullCss')) {
+      const st = document.createElement('style'); st.id = 'autoFullCss'; st.textContent = AUTO_FULL_CSS; document.head.appendChild(st);
+    }
     // 点遮罩/Esc 关掉面板时也真正取消制作，绝不在后台继续落谱
     const mo = new MutationObserver(() => {
       if (!document.contains(box)) {
@@ -8447,7 +8711,7 @@ window.__phiraEditorBridge = {
     const groups = menu.querySelectorAll('.tbg');
     if (groups.length) groups[0].appendChild(btn); else menu.appendChild(btn);
   }
-  window.__phiraAuto = { analyzeAudio, estimateBPM, generate, cleanNotes, applyNotes, lineEvents, bgLineEvents, perfPlan, perfLayer, PERF_ACTIONS, openAuto, DIFF, THEMES, X_MAX, pressCap, pressViolations, maxPressOf, enforcePressCap, enforceHoldNoTap, holdTapViolations, clampFlickRatio, enforceDisplacement };
+  window.__phiraAuto = { alignOpening, analyzeAudio, estimateBPM, generate, cleanNotes, applyNotes, lineEvents, bgLineEvents, perfPlan, perfLayer, PERF_ACTIONS, openAuto, DIFF, THEMES, X_MAX, pressCap, pressViolations, maxPressOf, enforcePressCap, enforceHoldNoTap, holdTapViolations, clampFlickRatio, enforceDisplacement };
   if (location.hash === '#auto-chart') setTimeout(openAuto, 600);
 })();
 </script>
